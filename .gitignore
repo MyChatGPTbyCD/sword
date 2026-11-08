@@ -1,0 +1,38 @@
+# ---- Source Insight 索引缓存（每台机器生成，别提交） ----
+SI/
+
+# ---- 芯片数据手册（版权原因，不随源码公开发布） ----
+芯片资料/
+
+# ---- CMSIS 里本工程用不到的部分（DSP/Lib/NN/RTOS，约 47 MB） ----
+# Keil 的 IncludePath 只用了 CMSIS/Device 和 CMSIS/Include，这几个目录不参与编译
+ARM/Sword/Drivers/CMSIS/DSP/
+ARM/Sword/Drivers/CMSIS/Lib/
+ARM/Sword/Drivers/CMSIS/NN/
+ARM/Sword/Drivers/CMSIS/RTOS/
+ARM/Sword/Drivers/CMSIS/RTOS2/
+ARM/Sword/Drivers/CMSIS/docs/
+
+# ---- Keil 编译产物 ----
+ARM/Sword/MDK-ARM/Sword/
+*.o
+*.crf
+*.d
+*.axf
+*.hex
+*.bin
+*.map
+*.lnp
+*.dep
+*.lst
+*.htm
+
+# ---- Keil 用户界面布局（每人不同） ----
+*.uvguix.*
+*.uvguix
+
+# ---- 杂项 ----
+*.zip
+*.bak
+Thumbs.db
+desktop.ini
