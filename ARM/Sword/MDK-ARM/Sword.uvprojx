@@ -187,7 +187,7 @@
             <hadIRAM2>0</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
-            <useUlib>1</useUlib>
+            <useUlib>0</useUlib>
             <EndSel>0</EndSel>
             <uLtcg>0</uLtcg>
             <nSecure>0</nSecure>
@@ -337,7 +337,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc; ../Drivers/STM32F1xx_HAL_Driver/Inc; ../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy; ../Drivers/CMSIS/Device/ST/STM32F1xx/Include; ../Drivers/CMSIS/Include</IncludePath>
+              <IncludePath>../Core/Inc;  ../Core/Inc/bsp;  ../Core/Inc/app;  ../Drivers/STM32F1xx_HAL_Driver/Inc;  ../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;  ../Drivers/CMSIS/Device/ST/STM32F1xx/Include;  ../Drivers/CMSIS/Include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -532,6 +532,61 @@
               <FileName>stm32f1xx_hal_msp.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/stm32f1xx_hal_msp.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Application/User/bsp</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_time.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/bsp/bsp_time.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_ws2812.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/bsp/bsp_ws2812.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/bsp/bsp_mpu6050.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_jq8900.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/bsp/bsp_jq8900.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Application/User/app</GroupName>
+          <Files>
+            <File>
+              <FileName>app_event.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/app_event.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_imu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/app_imu.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_gesture.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/app_gesture.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_light.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/app_light.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_sword.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/app_sword.c</FilePath>
             </File>
           </Files>
         </Group>

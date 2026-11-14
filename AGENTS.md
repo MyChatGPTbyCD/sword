@@ -2,6 +2,7 @@
 
 ## 开工前必做
 
+0. **改任何代码前先备份**（铁律 SWD-0015）：把要动的文件整份复制到 `D:\My_Project\_backup\Sword\<YYYYMMDD-HHMMSS>\`，确认副本非空再动手。没备份不许改。
 1. 读 `D:\My_Project\_memory\INDEX.md`。
 2. `python D:\My_Project\_memory\tools\mem.py brief --project sword`。
 3. 改驱动或调硬件前，先看对应 ID 的条目（编号见 INDEX.md）。
