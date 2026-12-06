@@ -19,6 +19,7 @@
 /* 一帧的槽数：41*24 + 50 = 1034。写成纯整型常量表达式，C90 下也稳 */
 #define WS2812_PWM_LEN         (WS2812_LED_NUM * (int)WS2812_SLOTS_PER_LED + WS2812_RESET_SLOTS)
 #define WS2812_RAW_NONE        0xFFFFu
+#define WS2812_MAP_INVALID     0xFFu    /* 位置映射表里的"这一侧没有灯" */
 
 /* 物理 LED 缓冲（GRB 由 commit 时组装，这里存 RGB）*/
 static uint8_t  s_led_rgb[WS2812_LED_NUM][3];
@@ -48,10 +49,11 @@ uint16_t g_ws2812_timeout_recover = 0;         /* 超时兜底触发次数，调
 
 static void ws2812_build_map(void)
 {
-  uint16_t p;
+  uint8_t p;
 
   for (p = 0; p < BLADE_POS_NUM; p++)
   {
+#if (WS2812_LAYOUT == WS2812_LAYOUT_U41)
     /* 左侧：LED[0..21] 就是 柄->尖，位置即下标 */
     s_map[0][p] = (uint8_t)p;
 
@@ -60,6 +62,14 @@ static void ws2812_build_map(void)
     s_map[1][p] = (uint8_t)(WS2812_LEFT_NUM +
                    (((uint32_t)(BLADE_POS_NUM - 1u - p) * (WS2812_RIGHT_NUM - 1u)
                      + (BLADE_POS_NUM - 1u) / 2u) / (BLADE_POS_NUM - 1u)));
+#else
+    /* 直线：22 个位置均匀铺到 LED[0..N-1]。
+     * N = 1 时所有位置都落到 0 号，靠 scatter 的「取最大值」合并，
+     * 于是这一颗灯就成了整条剑身的亮度表 —— 光块扫到哪它最亮。 */
+    s_map[0][p] = (uint8_t)(((uint32_t)p * (WS2812_LED_NUM - 1u)
+                             + (BLADE_POS_NUM - 1u) / 2u) / (BLADE_POS_NUM - 1u));
+    s_map[1][p] = WS2812_MAP_INVALID;
+#endif
   }
 }
 
@@ -74,7 +84,21 @@ static void ws2812_clear_leds(void)
   }
 }
 
-/* 把位置缓冲（或 raw 单颗）摊到物理 LED 缓冲上，两侧镜像 */
+/* 把一颗灯珠的颜色"叠加"上去：同色通道取最大值。
+ * 多个位置映射到同一颗灯珠时用这个合并，不会被后写的覆盖掉，
+ * 单颗灯测试时表现为"整条剑身里最亮的那一点"。 */
+static void ws2812_put_max(uint8_t idx, const uint8_t *rgb)
+{
+  if (idx >= WS2812_LED_NUM)
+  {
+    return;
+  }
+  if (rgb[0] > s_led_rgb[idx][0]) { s_led_rgb[idx][0] = rgb[0]; }
+  if (rgb[1] > s_led_rgb[idx][1]) { s_led_rgb[idx][1] = rgb[1]; }
+  if (rgb[2] > s_led_rgb[idx][2]) { s_led_rgb[idx][2] = rgb[2]; }
+}
+
+/* 把位置缓冲（或 raw 单颗）摊到物理 LED 缓冲上 */
 static void ws2812_scatter(void)
 {
   uint8_t p;
@@ -95,21 +119,8 @@ static void ws2812_scatter(void)
 
   for (p = 0; p < BLADE_POS_NUM; p++)
   {
-    uint8_t li = s_map[0][p];
-    uint8_t ri = s_map[1][p];
-
-    if (li < WS2812_LED_NUM)
-    {
-      s_led_rgb[li][0] = s_pos_rgb[p][0];
-      s_led_rgb[li][1] = s_pos_rgb[p][1];
-      s_led_rgb[li][2] = s_pos_rgb[p][2];
-    }
-    if (ri < WS2812_LED_NUM)
-    {
-      s_led_rgb[ri][0] = s_pos_rgb[p][0];
-      s_led_rgb[ri][1] = s_pos_rgb[p][1];
-      s_led_rgb[ri][2] = s_pos_rgb[p][2];
-    }
+    ws2812_put_max(s_map[0][p], s_pos_rgb[p]);
+    ws2812_put_max(s_map[1][p], s_pos_rgb[p]);
   }
 }
 
@@ -241,7 +252,8 @@ void bsp_ws2812_selftest(void)
 #if WS2812_SELFTEST_ENABLE
   uint16_t i;
 
-  /* 逐颗点亮：哪颗不亮就是虚焊/接反/方向不对，一眼定位 */
+  /* 逐颗点亮：哪颗不亮就是虚焊/接反/方向不对，一眼定位。
+   * 只有一两颗的时候步进时间拉长，否则 25ms 一闪根本看不见。 */
   for (i = 0; i < WS2812_LED_NUM; i++)
   {
     bsp_ws2812_set_led_raw(i, 0, 120, 0);   /* 绿色，省电且一眼能看清 */
@@ -249,7 +261,7 @@ void bsp_ws2812_selftest(void)
     {
       bsp_time_delay_ms(2);
     }
-    bsp_time_delay_ms(WS2812_SELFTEST_STEP_MS);
+    bsp_time_delay_ms((WS2812_LED_NUM <= 2) ? 300u : WS2812_SELFTEST_STEP_MS);
   }
 
   bsp_ws2812_exit_raw();

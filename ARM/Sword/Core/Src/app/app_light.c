@@ -79,21 +79,39 @@ static void render_idle(uint32_t now_ms)
   }
 }
 
+/* 灯效的时间包络：前 12% 快速起，后 35% 收回，中间满。
+ * 作用：单颗灯珠测试时所有位置会被「取最大值」合并成一颗，
+ * 有了包络才能看出"起了/落了"，而不是一个恒定亮度。 */
+static uint16_t fx_env(uint16_t t, uint16_t dur)
+{
+  uint32_t a = ((uint32_t)dur * 12u) / 100u;   /* 起振 */
+  uint32_t r = ((uint32_t)dur * 35u) / 100u;   /* 收尾 */
+
+  if (a == 0u) { a = 1u; }
+  if (r == 0u) { r = 1u; }
+
+  if (t < a)
+  {
+    return (uint16_t)(((uint32_t)t * 255u) / a);
+  }
+  if (t > (uint16_t)(dur - r))
+  {
+    return (uint16_t)(((uint32_t)(dur - t) * 255u) / r);
+  }
+  return 255u;
+}
+
 static void render_thrust(uint16_t t)
 {
   uint8_t  p;
-  uint16_t scale = (uint16_t)(255u - ((uint32_t)t * 165u) / FX_THRUST_MS);  /* 255 -> 90 */
+  /* 255 一路衰减到 55：短促一闪然后收掉 */
+  uint16_t scale = (uint16_t)(255u - ((uint32_t)t * 200u) / FX_THRUST_MS);
 
-  /* 全剑白爆闪，随时间衰减，读起来就是"戳中那一下" */
+  /* 全剑白爆闪。这里**故意不加剑尖静态高光**：
+   * 单颗灯模式下所有位置取最大值合并，加静态高光会把衰减压平。 */
   for (p = 0; p < BLADE_POS_NUM; p++)
   {
     set_pos_scaled(p, FX_COLOR_THRUST_R, FX_COLOR_THRUST_G, FX_COLOR_THRUST_B, scale);
-  }
-
-  /* 剑尖后 5 格再顶一格高光，强化"力量送出去"的观感 */
-  for (p = (uint8_t)(BLADE_POS_NUM - 5u); p < BLADE_POS_NUM; p++)
-  {
-    bsp_ws2812_set_pos(p, FX_COLOR_THRUST_R, FX_COLOR_THRUST_G, FX_COLOR_THRUST_B);
   }
 }
 
@@ -101,6 +119,7 @@ static void render_cloud(uint16_t t, int8_t dir)
 {
   uint8_t  p;
   uint16_t scale;
+  uint16_t env;
   int32_t  center;       /* 色块中心的"浮点"位置，放大 16 倍避免除法丢精度 */
   uint32_t prog;
 
@@ -114,6 +133,8 @@ static void render_cloud(uint16_t t, int8_t dir)
     center = (int32_t)(BLADE_POS_NUM - 1u) - center;
   }
 
+  env = fx_env(t, FX_CLOUD_MS);
+
   for (p = 0; p < BLADE_POS_NUM; p++)
   {
     int32_t d = (int32_t)p - center;
@@ -124,8 +145,8 @@ static void render_cloud(uint16_t t, int8_t dir)
 
     if (d < 5)
     {
-      /* 每远一格暗 52，中心 255 */
-      scale = (uint16_t)(255 - d * 52);
+      /* 每远一格暗 52，中心 255，再乘时间包络 */
+      scale = (uint16_t)(((255 - d * 52) * (int32_t)env) / 255);
       set_pos_scaled(p, FX_COLOR_CLOUD_R, FX_COLOR_CLOUD_G, FX_COLOR_CLOUD_B, scale);
     }
   }
@@ -136,6 +157,7 @@ static void render_lift(uint16_t t)
   uint8_t  p;
   uint32_t prog;
   int32_t  head;
+  uint16_t env;
   const int32_t flow_len = 12;
 
   fill_base();
@@ -145,18 +167,21 @@ static void render_lift(uint16_t t)
   head = (int32_t)(prog * (uint32_t)(BLADE_POS_NUM + (uint32_t)flow_len)) / 16
          - flow_len;
 
+  env = fx_env(t, FX_LIFT_MS);
+
   for (p = 0; p < BLADE_POS_NUM; p++)
   {
     int32_t d = head - (int32_t)p;      /* d=0 头部（白），d 越大越靠尾（红）*/
 
     if ((d >= 0) && (d < flow_len))
     {
-      /* 头部白 -> 尾部纯红，与 REF 文档的"红到白"算法一致 */
+      /* 尾部是红，头部抬到"粉白"(255,200,200)。
+       * 不抬到纯白是为了单颗灯测试时能和「刺」的白闪一眼区分开。 */
       uint16_t factor = (uint16_t)(((flow_len - 1 - d) * 255) / (flow_len - 1));
-      bsp_ws2812_set_pos(p,
-                         FX_COLOR_LIFT_R,
-                         (uint8_t)(((uint16_t)FX_COLOR_LIFT_G * factor) >> 8),
-                         (uint8_t)(((uint16_t)FX_COLOR_LIFT_B * factor) >> 8));
+      uint16_t gg     = (uint16_t)(FX_COLOR_LIFT_G +
+                        (((200u - (uint16_t)FX_COLOR_LIFT_G) * factor) / 255u));
+
+      set_pos_scaled(p, FX_COLOR_LIFT_R, (uint8_t)gg, (uint8_t)gg, env);
     }
   }
 }
