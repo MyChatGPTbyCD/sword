@@ -1,0 +1,1186 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>青莲剑宗·光剑 — ESP32-S3 工程结构手册</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1c2028; --muted:#6b7280; --line:#e3e6eb;
+    --plat:#b45309; --platbg:#fef3c7;
+    --bsp:#1d4ed8;  --bspbg:#dbeafe;
+    --app:#047857;  --appbg:#d1fae5;
+    --warn:#b91c1c; --warnbg:#fee2e2;
+    --code:#0f172a;
+    --accent:#0f766e;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  code,pre,.mono{font-family:"Cascadia Code","JetBrains Mono",Consolas,"SF Mono",Menlo,monospace}
+
+  /* ---------- 布局 ---------- */
+  .wrap{display:grid; grid-template-columns:262px minmax(0,1fr); gap:0; max-width:1440px; margin:0 auto}
+  nav.toc{
+    position:sticky; top:0; height:100vh; overflow-y:auto;
+    padding:26px 18px 60px; border-right:1px solid var(--line); background:#fbfcfd;
+  }
+  nav.toc h2{font-size:11px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase; margin:22px 0 8px}
+  nav.toc h2:first-child{margin-top:0}
+  nav.toc a{display:block; padding:4px 9px; border-radius:6px; color:#374151; text-decoration:none; font-size:13.5px; border-left:2px solid transparent}
+  nav.toc a:hover{background:#eef2f6; color:var(--accent)}
+  nav.toc a.sub{padding-left:22px; font-size:12.5px; color:#6b7280}
+  main{padding:40px 46px 120px; min-width:0}
+
+  /* ---------- 标题 ---------- */
+  h1{font-size:29px; line-height:1.35; margin:0 0 6px; letter-spacing:-.5px}
+  .subtitle{color:var(--muted); font-size:14px; margin-bottom:26px}
+  h2{font-size:21px; margin:52px 0 14px; padding-bottom:8px; border-bottom:2px solid var(--line); letter-spacing:-.3px; scroll-margin-top:20px}
+  h3{font-size:16px; margin:30px 0 10px; color:#111827}
+  h4{font-size:14px; margin:20px 0 8px; color:#374151}
+  p{margin:10px 0}
+
+  /* ---------- 卡片 ---------- */
+  .card{background:var(--card); border:1px solid var(--line); border-radius:11px; padding:18px 20px; margin:14px 0; box-shadow:0 1px 2px rgba(16,24,40,.04)}
+
+  /* ---------- 徽章 ---------- */
+  .badge{display:inline-block; padding:1.5px 8px; border-radius:5px; font-size:11.5px; font-weight:600; letter-spacing:.02em; vertical-align:1px}
+  .b-plat{background:var(--platbg); color:var(--plat); border:1px solid #fcd34d}
+  .b-bsp{background:var(--bspbg); color:var(--bsp); border:1px solid #bfdbfe}
+  .b-app{background:var(--appbg); color:var(--app); border:1px solid #a7f3d0}
+  .b-warn{background:var(--warnbg); color:var(--warn); border:1px solid #fca5a5}
+
+  /* ---------- 代码 ---------- */
+  pre{background:var(--code); color:#e2e8f0; padding:15px 17px; border-radius:9px; overflow-x:auto; font-size:12.8px; line-height:1.62; margin:12px 0}
+  pre .c{color:#7d8fa3}
+  pre .k{color:#7dd3fc}
+  pre .s{color:#86efac}
+  pre .n{color:#fca5a5}
+  code.inl{background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:12.8px; color:#b91c1c}
+
+  /* ---------- 表格 ---------- */
+  table{width:100%; border-collapse:collapse; margin:12px 0; font-size:13.4px; background:var(--card)}
+  th,td{text-align:left; padding:8px 11px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#f3f5f8; font-weight:600; font-size:12.4px; color:#374151; letter-spacing:.02em; position:sticky; top:0}
+  tr:hover td{background:#fafbfc}
+  td.mono,th.mono{font-size:12.4px}
+  .num{color:var(--muted); font-size:12px; width:34px}
+
+  /* ---------- 目录树 ---------- */
+  .tree{background:var(--code); color:#cbd5e1; padding:18px 20px; border-radius:9px; font-size:12.9px; line-height:1.72; overflow-x:auto; white-space:pre}
+  .tree .dir{color:#7dd3fc}
+  .tree .cm{color:#64748b}
+
+  /* ---------- 提示框 ---------- */
+  .note{border-left:3px solid var(--accent); background:#f0fdfa; padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0; font-size:13.6px}
+  .warn{border-left:3px solid #dc2626; background:#fef2f2; padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0; font-size:13.6px}
+  .tip{border-left:3px solid #d97706; background:#fffbeb; padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0; font-size:13.6px}
+
+  /* ---------- 筛选框 ---------- */
+  .filter{width:100%; padding:10px 13px; border:1px solid #cfd6e0; border-radius:8px; font-size:14px; margin:6px 0 14px; background:#fff; outline:none}
+  .filter:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+  #fcount{font-size:12.5px; color:var(--muted); margin-left:8px}
+
+  /* ---------- 文件卡片 ---------- */
+  .filecard{border:1px solid var(--line); border-radius:10px; background:var(--card); margin:16px 0; overflow:hidden}
+  .filecard > .fc-head{padding:12px 17px; background:#f8fafc; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .fc-head .path{font-weight:600; font-size:14px}
+  .fc-head .lines{color:var(--muted); font-size:12px}
+  .filecard > .fc-body{padding:15px 18px}
+  .filecard > .fc-body > p:first-child{margin-top:0}
+
+  .kv{display:grid; grid-template-columns:96px 1fr; gap:4px 14px; font-size:13.4px; margin:10px 0}
+  .kv dt{color:var(--muted); font-size:12.6px}
+  .kv dd{margin:0}
+
+  ul.tight{margin:8px 0; padding-left:22px}
+  ul.tight li{margin:3px 0}
+
+  @media(max-width:900px){
+    .wrap{grid-template-columns:1fr}
+    nav.toc{position:static; height:auto; border-right:none; border-bottom:1px solid var(--line)}
+    main{padding:24px 18px 80px}
+    h1{font-size:23px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="toc">
+  <h2>概览</h2>
+  <a href="#overview">1 · 一句话讲清这个工程</a>
+  <a href="#layers">2 · 三层架构</a>
+  <a href="#tree">3 · 目录结构</a>
+  <a href="#flow">4 · 数据流：一次挥剑发生了什么</a>
+
+  <h2>逐个文件</h2>
+  <a href="#main" class="sub">main.c（平台层）</a>
+  <a href="#bsp" class="sub">BSP 层 · 4 个驱动</a>
+  <a href="#app" class="sub">APP 层 · 5 个模块</a>
+
+  <h2>速查</h2>
+  <a href="#funcindex">6 · 函数总索引（56 个）</a>
+  <a href="#wheretochange">7 · 要改东西去哪改</a>
+
+  <h2>实操</h2>
+  <a href="#build">8 · 编译 / 烧写 / 看日志</a>
+  <a href="#trouble">9 · 故障排查</a>
+  <a href="#pins">10 · 引脚与硬件死区</a>
+  <a href="#tuning">11 · 阈值调校方法</a>
+</nav>
+
+<main>
+
+<h1>青莲剑宗·光剑<br>ESP32-S3 工程结构手册</h1>
+<div class="subtitle">
+  <code class="inl">D:\My_Project\Sword\ESP32_S3</code> · ESP32-S3-WROOM-1-N16R8 · ESP-IDF 6.1 · 21 个源文件 / 2288 行
+</div>
+
+<!-- ============================================================ -->
+<h2 id="overview">1 · 一句话讲清这个工程</h2>
+
+<div class="card">
+<p><strong>一把剑，认三个动作（刺 / 云 / 撩），动作用灯效回应。</strong></p>
+<p>传感器每 5ms 读一次，把陀螺仪和加速度<strong>按重力方向拆成三份正交能量</strong>，
+三招正好各占一份；命中就投一个事件到队列，灯效任务取出来放对应的光效。</p>
+</div>
+
+<h3>它从哪来的</h3>
+<p>这是 STM32F103 版本的移植。STM32 版已经在你板子上跑通了，缺点是<strong>阈值不准</strong>。
+这版保留全部算法（逐字节相同），换掉了底层驱动，并且补了两件 F103 做不到的事：</p>
+<ul class="tight">
+<li>代码可以<strong>在本机直接编译</strong>，不需要 Keil（ESP32-S3 是 Xtensa 内核，Keil 编不了）</li>
+<li>有<strong>串口日志</strong>，中间量全部打得出来 —— 这是解决阈值问题的前提</li>
+</ul>
+
+<h3>和 ARM 版的关系</h3>
+<table>
+<tr><th>层</th><th>和 ARM 版的关系</th><th>证据</th></tr>
+<tr><td><code class="inl">app/</code> 算法</td><td>同一个文件，一个字节没改</td><td>SHA256 逐字节相同</td></tr>
+<tr><td><code class="inl">app/app_sword.c</code></td><td>针对 RTOS 重写（原来是一个 <code class="inl">while(1)</code> 里轮询）</td><td>—</td></tr>
+<tr><td><code class="inl">bsp/</code> 驱动</td><td>全部重写（HAL → ESP-IDF）</td><td>—</td></tr>
+<tr><td><code class="inl">main.c</code></td><td><code class="inl">main()</code> → <code class="inl">app_main()</code>，多两个 FreeRTOS 任务</td><td>—</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="layers">2 · 三层架构</h2>
+
+<p>整个工程只有一个规矩，这个规矩决定所有文件该放哪：
+<strong>越往下越依赖硬件，越往上越纯粹。</strong></p>
+
+<table>
+<tr><th>层</th><th>目录</th><th>允许出现</th><th>禁止出现</th><th>换芯片时</th></tr>
+<tr>
+  <td><span class="badge b-plat">平台层</span></td>
+  <td class="mono">src/main.c</td>
+  <td>FreeRTOS、ESP_LOG、任务创建、核绑定</td>
+  <td>—（这层就是用来装平台垃圾的）</td>
+  <td>重写</td>
+</tr>
+<tr>
+  <td><span class="badge b-bsp">BSP 层</span></td>
+  <td class="mono">src/bsp/ + include/bsp/</td>
+  <td>ESP-IDF 外设 API（rmt / i2c_master / esp_timer）</td>
+  <td>业务逻辑、动作判定</td>
+  <td>重写（4 个驱动文件）</td>
+</tr>
+<tr>
+  <td><span class="badge b-app">APP 层</span></td>
+  <td class="mono">src/app/ + include/app/</td>
+  <td>纯 C、<code class="inl">math.h</code>、<code class="inl">stdint.h</code></td>
+  <td><code class="inl">esp_*</code> / <code class="inl">gpio</code> / <code class="inl">rmt</code> / <code class="inl">freertos</code> / <code class="inl">ESP_LOG</code></td>
+  <td><strong>一行不用改</strong></td>
+</tr>
+</table>
+
+<div class="note">
+<strong>当前审计结果：APP 层 0 命中。</strong>
+扫描 <code class="inl">src/app/*.c</code> 里的 <code class="inl">esp_ / gpio_ / rmt_ / i2c_ / HAL_ / htim / GPIO_PIN / driver/ / freertos/ / xTask / ESP_LOG</code>，全部为 0。
+</div>
+
+<h4>为什么日志也要隔一层</h4>
+<p>日志本质是平台相关的东西。如果 <code class="inl">app_sword.c</code> 里直接写 <code class="inl">ESP_LOGI</code>，
+这个文件就绑死在 ESP-IDF 上了，以后想搬回 STM32 还得逐个替换。
+所以 <code class="inl">bsp_log.h</code> 把三个宏包了一层：</p>
+<pre><span class="c">// app/ 里这么写（平台无关）</span>
+BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
+
+<span class="c">// bsp_log.h 里定义（换平台只改这里）</span>
+<span class="k">#define</span> BSP_LOGI(tag, fmt, ...)  ESP_LOGI(tag, fmt, ##__VA_ARGS__)</pre>
+
+<!-- ============================================================ -->
+<h2 id="tree">3 · 目录结构</h2>
+
+<div class="tree"><span class="dir">ESP32_S3/</span>
+├── <span class="dir">platformio.ini</span>          <span class="cm">工程配置：板子型号、框架、头文件搜索路径</span>
+├── <span class="dir">sdkconfig.defaults</span>      <span class="cm">硬件配置：16MB Flash / 八线 PSRAM / 240MHz / 1kHz tick</span>
+├── <span class="dir">CMakeLists.txt</span>          <span class="cm">PlatformIO 自动生成，别手改</span>
+├── <span class="dir">README.md</span>               <span class="cm">给人和给 AI 看的快速说明</span>
+│
+├── <span class="dir">bin/</span>
+│   └── sword_s3_firmware_16MB.bin   <span class="cm">合并好的单文件固件，烧到 0x0</span>
+│
+├── <span class="dir">include/</span>                 <span class="cm">头文件（全部对外接口）</span>
+│   ├── <span class="dir">bsp/</span>
+│   │   ├── bsp_config.h       <span class="cm">★ 所有可调参数都在这，改东西第一站</span>
+│   │   ├── bsp_time.h
+│   │   ├── bsp_ws2812.h
+│   │   ├── bsp_mpu6050.h
+│   │   ├── bsp_audio.h
+│   │   └── bsp_log.h
+│   └── <span class="dir">app/</span>
+│       ├── app_event.h        <span class="cm">事件结构与动作 ID 枚举</span>
+│       ├── app_imu.h          <span class="cm">g_imu 状态结构体（50 多个字段）</span>
+│       ├── app_gesture.h
+│       ├── app_light.h
+│       └── app_sword.h        <span class="cm">整机入口：app_init / imu_step / light_step</span>
+│
+└── <span class="dir">src/</span>
+    ├── main.c                 <span class="cm">★ 平台层唯一文件：起两个 FreeRTOS 任务</span>
+    │
+    ├── <span class="dir">bsp/</span>                   <span class="cm">驱动层：只碰 ESP-IDF 外设</span>
+    │   ├── bsp_time.c           <span class="cm">esp_timer 毫秒/微秒时间基准</span>
+    │   ├── bsp_ws2812.c         <span class="cm">WS2812B via RMT 外设</span>
+    │   ├── bsp_mpu6050.c        <span class="cm">MPU6050 via i2c_master 新驱动</span>
+    │   └── bsp_audio.c          <span class="cm">音效（现在是空的，只打日志）</span>
+    │
+    └── <span class="dir">app/</span>                   <span class="cm">业务层：纯 C，可原样搬到任何平台</span>
+        ├── app_imu.c            <span class="cm">姿态解算（= ARM 版）</span>
+        ├── app_gesture.c        <span class="cm">三招判定（= ARM 版）</span>
+        ├── app_light.c          <span class="cm">灯效渲染（= ARM 版）</span>
+        ├── app_event.c          <span class="cm">事件环形缓冲（= ARM 版）</span>
+        └── app_sword.c          <span class="cm">顶层编排（为 RTOS 重写）</span>
+</div>
+
+<div class="tip">
+<strong>★ 标记的两个文件最重要：</strong>
+<code class="inl">bsp_config.h</code> 是「调参数只改这里」的唯一入口；
+<code class="inl">main.c</code> 是「调任务不用改别处」的唯一入口。其余文件基本是只读的。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="flow">4 · 数据流：一次挥剑发生了什么</h2>
+
+<p>这是整份文档最该看懂的一张图。三条时间线并行：</p>
+
+<h3>线 A · 传感器采集（5ms 一次，core 1，优先级 10）</h3>
+<pre>imu_task()                        <span class="c">[main.c]  死循环，vTaskDelayUntil 精确 5ms</span>
+  └─ app_sword_imu_step(now)      <span class="c">[app_sword.c]  递增 g_sword_tick_count</span>
+       ├─ app_imu_update()        <span class="c">[app_imu.c]</span>
+       │    ├─ bsp_mpu6050_read() <span class="c">[bsp_mpu6050.c] I2C 400kHz 一次读 14 字节</span>
+       │    ├─ 扣陀螺零偏         <span class="c">加速度一个零偏都不扣 ← SWD-0016</span>
+       │    ├─ 重力低通 grav      <span class="c">α=1/32，τ≈160ms</span>
+       │    ├─ 单位化 ghat / up
+       │    ├─ ω∥ / ω⊥           <span class="c">角速度按重力方向分解</span>
+       │    ├─ acc_dyn           <span class="c">当前加速度 − 重力基准</span>
+       │    ├─ tilt = L̂·ĝ       <span class="c">+1 剑尖朝下, −1 朝上, 0 水平</span>
+       │    └─ tipv ∝ ω×L̂       <span class="c">剑尖线速度方向（不积分，只要方向）</span>
+       │
+       └─ app_gesture_update(now) <span class="c">[app_gesture.c]</span>
+            ├─ 静默期检查        上电 800ms 内不判
+            ├─ 算三招强度        g_gest_feat_thrust / cloud / lift
+            ├─ 选最大值 + 去抖   连续 2 拍都达标
+            └─ app_event_push()  →  环形队列</pre>
+
+<h3>线 B · 事件消费 + 灯效（16ms 一次 ≈ 60fps，core 1，优先级 5）</h3>
+<pre>led_task()                        <span class="c">[main.c]</span>
+  └─ app_sword_light_step(now)    <span class="c">[app_sword.c]</span>
+       ├─ while(app_event_pop(&ev))
+       │    └─ on_gesture(&ev)    <span class="c">[app_sword.c] 动作 → 光效 + 音效</span>
+       │         ├─ app_light_play(FX_xxx, dir, now)
+       │         └─ bsp_audio_play_track(1/2/3)
+       │
+       └─ app_light_tick(now)     <span class="c">[app_light.c] 内部自限流 16ms</span>
+            ├─ 切换：播完了就回待机呼吸
+            ├─ render_idle / thrust / cloud / lift
+            │    └─ bsp_ws2812_set_pos(p, r, g, b)   <span class="c">只写内存，不发总线</span>
+            └─ bsp_ws2812_commit()
+                 ├─ ws2812_scatter()   位置 → 物理灯珠，取最大值合并
+                 ├─ ws2812_pack()      RGB → GRB 字节流
+                 └─ rmt_transmit()     <span class="c">[RMT 硬件] 同步等完成 + 90us 复位</span></pre>
+
+<h3>线 C · 调试日志（500ms 一次）</h3>
+<pre>led_task 每 31 圈打一行：
+  tilt=-0.02 T=0.31 C=1.84 L=0.00 | peak 0.31/1.84/0.00 | fire=1</pre>
+
+<div class="warn">
+<strong>为什么两个任务必须钉在同一个核（core 1）：</strong>
+<code class="inl">app_event</code> 是<strong>无锁</strong>单生产者单消费者环形缓冲，只靠 <code class="inl">volatile</code>。
+同核时天然顺序执行；一旦跨核，Xtensa 可能乱序写，队列就会坏。
+以后想把 <code class="inl">imu_task</code> 挪到 core 0，<strong>必须先把 app_event 换成 xQueue</strong>。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="main">5 · 逐个文件详解</h2>
+
+<h3>平台层</h3>
+
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-plat">平台层</span>
+    <span class="path mono">src/main.c</span>
+    <span class="lines">约 100 行</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>整个程序唯一的入口。<code class="inl">app_main()</code> 调一次 <code class="inl">app_init()</code>，
+    然后创建两个 FreeRTOS 任务，自己就退出了（ESP-IDF 会删掉 main 任务）。</p>
+    <p><strong>这层为什么单独拿出来：</strong>
+    <code class="inl">app/</code> 里不该出现 FreeRTOS，但任务总要有人建。
+    把「周期、优先级、绑哪个核」全部集中在这一个文件里，以后想改调度只动这里。</p>
+
+    <table>
+    <tr><th>函数</th><th>作用</th><th>周期</th></tr>
+    <tr><td class="mono">app_main()</td><td>程序入口。调 <code class="inl">app_init()</code> → 建 imu_task → 建 led_task → 打一行日志后返回</td><td>上电一次</td></tr>
+    <tr><td class="mono">imu_task()</td><td>死循环：<code class="inl">app_sword_imu_step(bsp_time_ms())</code> + <code class="inl">vTaskDelayUntil(5ms)</code></td><td>200 Hz</td></tr>
+    <tr><td class="mono">led_task()</td><td>死循环：<code class="inl">app_sword_light_step()</code> + 每 31 圈打调参日志 + <code class="inl">vTaskDelayUntil(16ms)</code></td><td>约 60 Hz</td></tr>
+    </table>
+
+    <h4>顶部宏 —— 想调调度就改这 6 个</h4>
+    <pre><span class="k">#define</span> APP_CORE           <span class="n">1</span>      <span class="c">// 0 = PRO_CPU, 1 = APP_CPU</span>
+<span class="k">#define</span> IMU_TASK_STACK     <span class="n">4096</span>
+<span class="k">#define</span> IMU_TASK_PRIO      <span class="n">10</span>     <span class="c">// 比灯效高：采样节拍不能丢</span>
+<span class="k">#define</span> LED_TASK_STACK     <span class="n">4096</span>
+<span class="k">#define</span> LED_TASK_PRIO      <span class="n">5</span></pre>
+
+    <h4>为什么用 vTaskDelayUntil 而不是 vTaskDelay</h4>
+    <p><code class="inl">vTaskDelay(5)</code> 的实际周期 = <strong>本拍耗时 + 5ms</strong>，会一点点漂。
+    <code class="inl">vTaskDelayUntil</code> 是「到点就走」，周期恒定。</p>
+    <div class="tip">前提是 <code class="inl">CONFIG_FREERTOS_HZ=1000</code>。默认 100 的话
+    <code class="inl">pdMS_TO_TICKS(5)</code> 会算成 <strong>0</strong>，采样直接废掉 —— 这个坑记在 SWD-0021。</div>
+  </div>
+</div>
+
+<h3 id="bsp">BSP 驱动层（4 个 .c + 6 个 .h）</h3>
+
+<!-- bsp_time -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_time.c</span>
+    <span class="lines">49 行</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>时间基准。薄薄一层，但是整个工程的时间地基。</p>
+    <p><strong>为什么不直接用 <code class="inl">xTaskGetTickCount()</code>：</strong>
+    FreeRTOS tick 是 1ms，够粗不够细；<code class="inl">esp_timer</code> 是硬件计时器的微秒级读数，
+    不受调度影响，200Hz 采样用它更稳。</p>
+    <table>
+    <tr><th>函数</th><th>返回</th><th>用在哪</th></tr>
+    <tr><td class="mono">bsp_time_ms()</td><td>uint32_t 毫秒</td><td>所有节拍比较都用 <code class="inl">(now - last) &gt;= x</code>，32 位回绕安全（约 49.7 天）</td></tr>
+    <tr><td class="mono">bsp_time_us()</td><td>int64_t 微秒</td><td>目前没人用，留给以后测单次耗时</td></tr>
+    <tr><td class="mono">bsp_time_delay_ms()</td><td>—</td><td>内部走 <code class="inl">vTaskDelay</code>，不足 1 tick 会兜成 1 tick</td></tr>
+    <tr><td class="mono">bsp_time_delay_us()</td><td>—</td><td>忙等。<strong>只给 WS2812 帧尾复位用</strong></td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- bsp_ws2812 -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_ws2812.c</span>
+    <span class="lines">约 330 行 · 全工程最复杂</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>把「剑身上的一个位置该是什么颜色」变成 RMT 硬件能吐出的波形。
+    这是和 ARM 版差别最大的文件（TIM3+DMA 拼 PWM 槽 → RMT 直接描述时序）。</p>
+
+    <h4>两个颜色空间，别搞混</h4>
+    <table>
+    <tr><th>缓冲</th><th>含义</th><th>谁写</th></tr>
+    <tr><td class="mono">s_pos_rgb[22][3]</td><td><strong>剑身位置</strong>空间：0 = 剑柄，21 = 剑尖。永远 22 个槽，与灯珠数无关</td><td><code class="inl">app_light.c</code> 通过 <code class="inl">set_pos</code></td></tr>
+    <tr><td class="mono">s_led_rgb[N][3]</td><td><strong>物理灯珠</strong>空间：真实灯带顺序</td><td>只有 <code class="inl">scatter()</code> 写</td></tr>
+    <tr><td class="mono">s_tx[N*3]</td><td>发给 RMT 的字节流，GRB 顺序</td><td>只有 <code class="inl">pack()</code> 写</td></tr>
+    </table>
+
+    <h4>函数清单</h4>
+    <table>
+    <tr><th>函数</th><th>作用</th><th>什么时候调</th></tr>
+    <tr><td class="mono">bsp_ws2812_init()</td><td>建 RMT 通道 + 字节编码器。<strong>先试 DMA，失败自动退回普通模式</strong></td><td>app_init 里一次</td></tr>
+    <tr><td class="mono">ws2812_build_map()</td><td><span class="badge b-app">内部</span> 算「位置 → 物理下标」映射表。U41 折返 / LINEAR 直线两种布局</td><td>init 时一次</td></tr>
+    <tr><td class="mono">ws2812_put_max()</td><td><span class="badge b-app">内部</span> 同色通道<strong>取最大值</strong>合并。多个位置落到同一颗灯珠时用，这样单颗灯能当整条剑身的亮度表</td><td>scatter 时</td></tr>
+    <tr><td class="mono">ws2812_scatter()</td><td><span class="badge b-app">内部</span> 位置空间 → 物理空间。raw 自检模式下只亮指定那一颗</td><td>每次 commit</td></tr>
+    <tr><td class="mono">ws2812_pack()</td><td><span class="badge b-app">内部</span> RGB → <strong>GRB</strong>（WS2812B 是 GRB 不是 RGB！），顺带做全局亮度限幅</td><td>每次 commit</td></tr>
+    <tr><td class="mono">bsp_ws2812_set_pos()</td><td>写一个位置的颜色。<strong>只改内存，不发总线</strong></td><td>灯效渲染时，每帧 22 次</td></tr>
+    <tr><td class="mono">bsp_ws2812_fill()</td><td>整条刷同一个颜色（内部循环调 set_pos）</td><td>亮红灯报警时</td></tr>
+    <tr><td class="mono">bsp_ws2812_clear()</td><td>全黑（= fill(0,0,0)）</td><td>自检前后</td></tr>
+    <tr><td class="mono">bsp_ws2812_commit()</td><td><strong>核心函数。</strong>scatter → pack → rmt_transmit → 等完成 → 90us 复位。返回 1 = 发出去了</td><td>每帧一次</td></tr>
+    <tr><td class="mono">bsp_ws2812_selftest()</td><td>逐颗点绿核实焊。<strong>&lt;=2 颗时每颗亮 300ms</strong>（25ms 人眼看不见）</td><td>app_init 里一次</td></tr>
+    <tr><td class="mono">bsp_ws2812_set_led_raw()</td><td>绕过映射，直接点亮第 idx 颗物理灯。只给自检/排查用</td><td>自检</td></tr>
+    <tr><td class="mono">bsp_ws2812_exit_raw()</td><td>退出 raw 模式，回到位置空间</td><td>自检结束</td></tr>
+    <tr><td class="mono">bsp_ws2812_is_busy()</td><td>恒返回 0（ESP32 版是同步发送，接口留着兼容）</td><td>没人调</td></tr>
+    </table>
+
+    <h4>时序是怎么算的</h4>
+    <pre>RMT 分辨率 20 MHz  →  1 tick = <span class="n">50</span> ns
+<span class="k">#define</span> WS2812_T0H_NS   <span class="n">400</span>   →   8 tick
+<span class="k">#define</span> WS2812_T0L_NS   <span class="n">850</span>   →  17 tick    8+17 = 25 tick = 1250 ns
+<span class="k">#define</span> WS2812_T1H_NS   <span class="n">800</span>   →  16 tick
+<span class="k">#define</span> WS2812_T1L_NS   <span class="n">450</span>   →   9 tick   16+9  = 25 tick = 1250 ns</pre>
+    <div class="note">四个值全是 50ns 的整数倍，<strong>零取整误差</strong>，位周期正好是 WS2812B 标准的 1.25us。</div>
+
+    <h4>和 ARM 版的行为差异</h4>
+    <p>ARM 版是 DMA 异步发送，发不完就丢帧（commit 返回 0，靠 <code class="inl">g_fx_commit_drop</code> 计数）。
+    ESP32 版是<strong>同步等完成</strong>，一帧约 1.1ms。</p>
+    <p>为什么这样反而好：调用方是独立的 led 任务，等 1.1ms 不影响别的活，换来的是<strong>绝不丢帧、绝不撕裂</strong>。</p>
+  </div>
+</div>
+
+<!-- bsp_mpu6050 -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_mpu6050.c</span>
+    <span class="lines">约 220 行</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>把 MPU6050 的 14 字节原始数据搬出来，外加标定陀螺零偏。
+    <strong>不出任何算法</strong> —— 解算全在 <code class="inl">app_imu.c</code>。</p>
+
+    <table>
+    <tr><th>函数</th><th>作用</th><th>失败返回</th></tr>
+    <tr><td class="mono">mpu_write_reg()</td><td><span class="badge b-app">内部</span> 写一个寄存器</td><td>esp_err_t</td></tr>
+    <tr><td class="mono">mpu_read_regs()</td><td><span class="badge b-app">内部</span> 写地址 + 重复起始 + 读 N 字节（= <code class="inl">i2c_master_transmit_receive</code>）</td><td>esp_err_t</td></tr>
+    <tr><td class="mono">bsp_mpu6050_init()</td><td>建 I2C 总线 → 挂从机 → 探活 WHO_AM_I → 复位 → 配量程</td><td><code class="inl">1</code> 总线失败 / <code class="inl">2</code> 探活失败 / <code class="inl">3</code> 配置失败</td></tr>
+    <tr><td class="mono">bsp_mpu6050_read()</td><td><strong>一次读全 14 字节</strong>（acc 6 + 温度 2 + gyro 6）</td><td>0 成功 / 1 失败</td></tr>
+    <tr><td class="mono">bsp_mpu6050_calibrate()</td><td>静止 N 毫秒，累加陀螺读数求平均当零偏</td><td>—</td></tr>
+    </table>
+
+    <h4>配置的寄存器值（想改量程就动这五行）</h4>
+    <pre>PWR_MGMT_1  = 0x01   <span class="c">// 解除休眠，时钟源用 X 轴陀螺 PLL</span>
+SMPLRT_DIV  = 0x00   <span class="c">// 内部 1kHz，我们轮询读不靠它</span>
+CONFIG      = 0x02   <span class="c">// DLPF 94Hz，正好配 200Hz 采样</span>
+GYRO_CONFIG = 0x18   <span class="c">// ±2000 dps  -> 16.4 LSB/(°/s)</span>
+ACCEL_CONFIG= 0x10   <span class="c">// ±8g        -> 4096 LSB/g</span></pre>
+
+    <div class="warn">
+    <strong>绝对不能给加速度扣零偏。</strong>
+    陀螺可以扣（它本来零位就在 0），加速度不行 —— 因为<strong>重力就是这个算法唯一的绝对参考系</strong>。
+    你把重力当「零偏」减掉，等于把参考系本身减掉，三招全废。
+    老代码在这踩过，记在 <strong>SWD-0016</strong>。
+    </div>
+
+    <div class="tip">
+    <strong>为什么不拆成两次读：</strong>分两次读 acc 和 gyro 会漏掉中间的时间，<strong>动作判定的相位就乱了</strong>。
+    所以坚持一次突发读 14 字节。
+    </div>
+  </div>
+</div>
+
+<!-- bsp_audio -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_audio.c</span>
+    <span class="lines">40 行 · 空实现</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>现在什么都不干，只打一行 <code class="inl">play track N</code> 日志。</p>
+    <p><strong>为什么还留着：</strong>「识别到动作 → 出声」是<strong>业务逻辑</strong>，
+    换硬件不该动业务。接口定死，实现随便换：</p>
+    <table>
+    <tr><th>方案</th><th>改哪</th><th>上层要动吗</th></tr>
+    <tr><td>现在：只打日志</td><td>就这样</td><td>—</td></tr>
+    <tr><td>I2S + MAX98357A</td><td>只改 bsp_audio.c：读 Flash 里的音频 → <code class="inl">i2s_channel_write()</code></td><td>不动</td></tr>
+    <tr><td>接回 JQ8900</td><td>只改 bsp_audio.c：把 ARM 版那套 8.4 协议搬过来发 UART</td><td>不动</td></tr>
+    </table>
+    <table>
+    <tr><th>函数</th><th>作用</th></tr>
+    <tr><td class="mono">bsp_audio_init()</td><td>打一行「没有音频硬件」</td></tr>
+    <tr><td class="mono">bsp_audio_play_track(track)</td><td>track = 0 直接返回；否则打日志 + <code class="inl">g_audio_play_count++</code></td></tr>
+    </table>
+  </div>
+</div>
+
+<h3 id="app">APP 业务层（5 个 .c + 5 个 .h）</h3>
+
+<div class="note">
+<strong>前 4 个文件是直接从 <code class="inl">ARM\Sword\Core\</code> 拷过来的，SHA256 逐字节相同。</strong>
+本手册只解释它们在干嘛，<strong>不建议改</strong> —— 要改算法，请连 ARM 版一起改，否则两边行为会分叉。
+</div>
+
+<!-- app_imu -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-app">APP</span>
+    <span class="path mono">src/app/app_imu.c</span>
+    <span class="lines">177 行 · = ARM 版</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>姿态解算。<strong>拿重力当绝对参考系</strong>，把陀螺仪和加速度拆成三份互相正交的方向，
+    后面动作识别只看这三份能量。</p>
+
+    <h4>核心思想（这是整个算法能work的原因）</h4>
+    <pre>ω_par   = 绕竖直轴转      →  水平面划弧   →  <strong>云</strong>
+ω_perp  = 竖直面内翻腕     →  剑尖上下划   →  <strong>撩</strong> / 劈
+acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong></pre>
+    <p>好处：<strong>跟握剑角度无关</strong>。举着、斜着握、反手，都不影响判定。</p>
+
+    <table>
+    <tr><th>函数</th><th>作用</th></tr>
+    <tr><td class="mono">vec_dot() / vec_norm()</td><td><span class="badge b-app">内部</span> 三维点积、模长</td></tr>
+    <tr><td class="mono">app_imu_init()</td><td>清空 <code class="inl">g_imu</code>，把 <code class="inl">SWORD_AXIS_*</code> 归一化成 <code class="inl">L̂</code></td></tr>
+    <tr><td class="mono">app_imu_update()</td><td><strong>核心。</strong>读一次传感器，重算 <code class="inl">g_imu</code> 里全部 40 多个字段</td></tr>
+    </table>
+
+    <h4>app_imu_update() 内部五步</h4>
+    <ol>
+      <li><strong>原始 → 物理量</strong>：陀螺扣零偏，加速度不扣</li>
+      <li><strong>重力低通</strong>：α = 1/32，τ ≈ 160ms。动作只有 50~150ms，所以挥剑瞬间不会把重力基准带跑。首帧直接播种 <code class="inl">grav = acc_g</code></li>
+      <li><strong>角速度分解</strong>：<code class="inl">ω∥ = (ω·ĝ)ĝ</code>，<code class="inl">ω⊥ = ω − ω∥</code></li>
+      <li><strong>动态加速度</strong>：<code class="inl">acc_dyn = acc_g − grav</code>，再投影到剑身方向得 <code class="inl">acc_dyn_along_L</code></li>
+      <li><strong>姿态 + 剑尖线速度</strong>：<code class="inl">tilt = L̂·ĝ</code>；<code class="inl">tipv ∝ ω × L̂</code>（不积分，只要方向），再拆竖直/水平分量</li>
+    </ol>
+
+    <div class="tip">
+    <code class="inl">g_grav_seeded</code> 和 <code class="inl">gmag &lt; 0.20f</code> 两个保护：前者避免上电第一帧低通从 0 爬，
+    后者在接近失重时保留上次姿态基准、本轮 <code class="inl">valid = 0</code> 不参与判定。
+    </div>
+  </div>
+</div>
+
+<!-- app_gesture -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-app">APP</span>
+    <span class="path mono">src/app/app_gesture.c</span>
+    <span class="lines">203 行 · = ARM 版</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>用 app_imu 算出来的三份正交特征判三招。<strong>不碰灯、不碰音效</strong>，
+    只往事件队列里丢东西。</p>
+
+    <h4>三招的判据</h4>
+    <table>
+    <tr><th>招</th><th>物理本质</th><th>判据（全部带余量）</th><th>归一化强度</th></tr>
+    <tr>
+      <td><strong>刺</strong></td><td>不转，纯沿剑身向前送</td>
+      <td><code class="inl">|tilt| &lt; 0.50</code>（剑身近水平）<br>
+          <code class="inl">&nbsp;&amp;&amp; ω⊥ &lt; 150</code>（排除挥砍撩）<br>
+          <code class="inl">&nbsp;&amp;&amp; |acc_dyn_along_L| ≥ 1.00g</code></td>
+      <td><code class="inl">feat_thrust = |a| / 1.00</code></td>
+    </tr>
+    <tr>
+      <td><strong>云</strong></td><td>剑身在水平面内移动</td>
+      <td><code class="inl">|tilt| &lt; 0.85</code>（不接近竖直）<br>
+          <code class="inl">&nbsp;&amp;&amp; tipv_horiz / tipv_mag ≥ 0.60</code><br>
+          <code class="inl">&nbsp;&amp;&amp; tipv_mag ≥ 300</code></td>
+      <td><code class="inl">feat_cloud = tipv_mag / 300</code></td>
+    </tr>
+    <tr>
+      <td><strong>撩</strong></td><td>剑尖向上走</td>
+      <td><code class="inl">tipv_vert &gt; 0</code>（确实向上）<br>
+          <code class="inl">&nbsp;&amp;&amp; tipv_vert / tipv_mag ≥ 0.60</code><br>
+          <code class="inl">&nbsp;&amp;&amp; tipv_vert ≥ 300</code></td>
+      <td><code class="inl">feat_lift = tipv_vert / 300</code></td>
+    </tr>
+    </table>
+
+    <p><strong>「余量」在哪：</strong>两个 ratio（0.60）。云要求水平占比过 0.60，撩要求向上占比过 0.60。
+    两者天然互斥（一个方向不能同时主要是水平又主要是向上），所以不会同时成立。</p>
+    <p><strong>为什么要求 <code class="inl">|tilt| &lt; 0.85</code> 才能算云：</strong>剑竖直插着的时候水平面内的转动没有意义。</p>
+
+    <table>
+    <tr><th>函数</th><th>作用</th></tr>
+    <tr><td class="mono">dot3()</td><td><span class="badge b-app">内部</span> 三维点积</td></tr>
+    <tr><td class="mono">app_gesture_init(now)</td><td>记起点 <code class="inl">s_t0</code>；把每招冷却时间戳都设成「刚触发过」，保证上电就能用</td></tr>
+    <tr><td class="mono">app_gesture_update(now)</td><td><strong>核心。</strong>静默期 → 三招取最大值 → 去抖 → 冷却 → <code class="inl">app_event_push()</code></td></tr>
+    </table>
+
+    <h4>去抖和冷却（一次挥动只触发一次的关键）</h4>
+    <pre><span class="n">1</span>. 三招各算一个归一化强度，<strong>取最大的那个</strong>当候选
+<span class="n">2</span>. 候选必须<strong>连续 2 拍</strong>（10ms）都是同一招 → GEST_CONFIRM_SAMPLES
+<span class="n">3</span>. 这一招距上次触发要超过 <strong>200ms</strong> → GEST_COOLDOWN_MS
+<span class="n">4</span>. 出队后 <code class="inl">s_cand_cnt</code> 归零，避免一次挥动连发</pre>
+  </div>
+</div>
+
+<!-- app_light -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-app">APP</span>
+    <span class="path mono">src/app/app_light.c</span>
+    <span class="lines">271 行 · = ARM 版</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>灯效渲染。<strong>纯整型运算，没有浮点</strong>（F103 没有 FPU，这是从那时继承下来的习惯）。
+    只认「剑身位置」0~21，不关心灯带是 U 形还是直线。</p>
+
+    <table>
+    <tr><th>函数</th><th>作用</th></tr>
+    <tr><td class="mono">app_light_init()</td><td>回待机态，清零缓冲</td></tr>
+    <tr><td class="mono">app_light_play(fx, dir, now)</td><td>触发一个灯效。<code class="inl">dir</code> 只有云用（±1 决定横扫方向）</td></tr>
+    <tr><td class="mono">app_light_tick(now)</td><td><strong>核心。</strong>内部自限流 16ms → 切换状态 → 调渲染函数 → commit</td></tr>
+    <tr><td class="mono">fx_duration(fx)</td><td><span class="badge b-app">内部</span> 查表拿这个灯效该持续多久</td></tr>
+    <tr><td class="mono">set_pos_scaled(p, r, g, b, scale)</td><td><span class="badge b-app">内部</span> 按 0~255 比例缩放后写一个位置（<code class="inl">&gt;&gt; 8</code> 除法）</td></tr>
+    <tr><td class="mono">fill_base()</td><td><span class="badge b-app">内部</span> 铺一层很暗的青莲青底光（scale 22），别让剑完全黑掉</td></tr>
+    <tr><td class="mono">fx_env(t, dur)</td><td><span class="badge b-app">内部</span> <strong>时间包络</strong>：前 12% 起、后 35% 收</td></tr>
+    <tr><td class="mono">render_idle(now)</td><td><span class="badge b-app">内部</span> 三角波呼吸，2400ms 一周期，最低留 30 不完全熄</td></tr>
+    <tr><td class="mono">render_thrust(t)</td><td><span class="badge b-app">内部</span> 全剑纯白，255 线性衰减到 55，140ms</td></tr>
+    <tr><td class="mono">render_cloud(t, dir)</td><td><span class="badge b-app">内部</span> 青紫色块从一头扫到另一头，宽度 5 格，260ms</td></tr>
+    <tr><td class="mono">render_lift(t)</td><td><span class="badge b-app">内部</span> 红→粉白彗星（长 12 格）从柄冲向尖，320ms</td></tr>
+    </table>
+
+    <div class="tip">
+    <strong>为什么有 <code class="inl">fx_env</code> 这个包络：</strong>
+    单颗灯测试时 22 个位置会被「取最大值」合并成一颗，
+    如果不加时间包络，云那种色块扫过会是一个<strong>恒定亮度</strong>，完全看不出起了还是落了。
+    </div>
+    <div class="tip">
+    <strong>为什么刺不加剑尖静态高光：</strong>同上，静态高光会把衰减压平，单颗灯上看着就是一直亮着。
+    </div>
+    <div class="tip">
+    <strong>为什么撩的头部是粉白 (255,200,200) 不是纯白：</strong>单颗灯时要能和「刺」的白闪一眼区分开。
+    </div>
+  </div>
+</div>
+
+<!-- app_event -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-app">APP</span>
+    <span class="path mono">src/app/app_event.c</span>
+    <span class="lines">57 行 · = ARM 版</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>一个 8 格环形队列，把「识别」和「执行」解耦。
+    识别侧只管 push，执行侧只管 pop，两边互不知道对方是谁。</p>
+    <table>
+    <tr><th>函数</th><th>作用</th><th>满了怎么办</th></tr>
+    <tr><td class="mono">app_event_init()</td><td>头尾指针清零</td><td>—</td></tr>
+    <tr><td class="mono">app_event_push(e)</td><td>入队，返回 1 成功</td><td>返回 0，<strong>丢弃，绝不阻塞</strong></td></tr>
+    <tr><td class="mono">app_event_pop(e)</td><td>出队，返回 1 取到</td><td>返回 0 队列空</td></tr>
+    <tr><td class="mono">app_event_count()</td><td>当前积压数，调试用</td><td>—</td></tr>
+    </table>
+    <div class="warn">
+    这是<strong>无锁</strong>实现，只靠 <code class="inl">volatile</code>。
+    它成立的前提是生产者和消费者<strong>在同一个 CPU 核上</strong>。
+    当前 imu_task 和 led_task 都钉在 core 1，成立。<strong>跨核必须先换 xQueue。</strong>
+    </div>
+  </div>
+</div>
+
+<!-- app_sword -->
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-app">APP</span>
+    <span class="path mono">src/app/app_sword.c</span>
+    <span class="lines">188 行 · 为 RTOS 重写</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>顶层编排。上电初始化序列、两个步进函数、动作到光效音效的映射，全在这。</p>
+
+    <table>
+    <tr><th>函数</th><th>谁调</th><th>作用</th></tr>
+    <tr><td class="mono">app_init()</td><td>main.c 的 app_main</td><td>灯带 init → 自检 → 音频 init → IMU init → 标定 1 秒 → 算法层就绪 → 先出一帧呼吸</td></tr>
+    <tr><td class="mono">app_sword_imu_step(now)</td><td>imu_task</td><td>imu_update → gesture_update → 更新三个 peak 统计</td></tr>
+    <tr><td class="mono">app_sword_light_step(now)</td><td>led_task</td><td>清空事件队列（on_gesture）→ app_light_tick</td></tr>
+    <tr><td class="mono">app_sword_clear_peaks()</td><td>app_init / 手动</td><td>把三个 peak 统计清零</td></tr>
+    <tr><td class="mono">on_gesture(ev, now)</td><td><span class="badge b-app">内部</span> light_step</td><td><strong>动作映射表</strong>：刺→FX_THRUST+track1，云→FX_CLOUD+track2，撩→FX_LIFT+track3</td></tr>
+    <tr><td class="mono">indicate_fault()</td><td><span class="badge b-app">内部</span> app_init</td><td>IMU 挂了就整条刷红，一眼看出是传感器问题</td></tr>
+    </table>
+
+    <h4>导出的调试全局（日志和调试器都直接看）</h4>
+    <table>
+    <tr><th>变量</th><th>含义</th><th>正常值</th></tr>
+    <tr><td class="mono">g_mpu_init_rc</td><td>IMU 初始化返回码</td><td>0</td></tr>
+    <tr><td class="mono">g_gesture_count</td><td>累计识别到的动作数</td><td>跟着挥剑增长（uint8，256 溢出）</td></tr>
+    <tr><td class="mono">g_last_gesture_id</td><td>最近一次动作 ID</td><td>0/1/2/3</td></tr>
+    <tr><td class="mono">g_sword_tick_count</td><td>传感器步进跑了多少拍</td><td>每秒 +200</td></tr>
+    <tr><td class="mono">g_peak_thrust/cloud/lift</td><td>上电以来最大归一化强度</td><td><strong>调阈值就看这三个</strong></td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="funcindex">6 · 函数总索引</h2>
+
+<p>全部 56 个函数，按层分组。可以直接在下面框里搜（文件名、函数名、作用都能搜）。</p>
+<input class="filter" id="f" type="text" placeholder="输入关键字筛选，例如：commit / 灯效 / RMT / 零偏">
+<div id="fcount"></div>
+
+<table id="ftable">
+<thead>
+<tr><th style="width:58px">层</th><th style="width:190px">文件</th><th style="width:210px">函数</th><th>作用</th></tr>
+</thead>
+<tbody>
+<!-- 平台层 -->
+<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">app_main</td><td>程序入口：init → 建两个任务 → 返回</td></tr>
+<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">imu_task</td><td>200Hz 死循环，调 app_sword_imu_step</td></tr>
+<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">led_task</td><td>60fps 死循环，调 app_sword_light_step + 打调参日志</td></tr>
+
+<!-- bsp_time -->
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_ms</td><td>毫秒时间戳（esp_timer）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_us</td><td>微秒时间戳（int64）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_delay_ms</td><td>毫秒延时，内部 vTaskDelay</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_delay_us</td><td>微秒忙等，只给 WS2812 帧尾用</td></tr>
+
+<!-- bsp_ws2812 -->
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_init</td><td>建 RMT 通道 + 字节编码器（DMA 失败自动降级）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_build_map</td><td>内部·算「剑身位置→物理灯珠」映射表</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_clear_leds</td><td>内部·物理灯珠缓冲清零</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_put_max</td><td>内部·同色通道取最大值合并（单颗灯当亮度表的关键）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_scatter</td><td>内部·位置空间 → 物理空间</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_pack</td><td>内部·RGB→GRB 打包 + 全局亮度限幅</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_set_pos</td><td>写一个剑身位置的颜色（只改内存）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_fill</td><td>整条刷同一个颜色</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_clear</td><td>全黑</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_set_led_raw</td><td>直接点亮第 idx 颗物理灯（自检/排线用）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_exit_raw</td><td>退出 raw 模式</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_is_busy</td><td>恒返回 0（同步发送，接口兼容）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono"><strong>bsp_ws2812_commit</strong></td><td><strong>核心</strong>·收尾并推 RMT：scatter → pack → transmit → 90us</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_selftest</td><td>逐颗点绿核实焊（≤2 颗时每颗亮 300ms）</td></tr>
+
+<!-- bsp_mpu6050 -->
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_write_reg</td><td>内部·写一个寄存器</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_read_regs</td><td>内部·写地址+重复起始+读 N 字节</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_init</strong></td><td>建总线 → 挂从机 → 探活 → 复位 → 配量程</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_read</strong></td><td>一次读全 14 字节（acc+温度+gyro）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_calibrate</td><td>静止 1 秒标定陀螺零偏</td></tr>
+
+<!-- bsp_audio -->
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_audio.c</td><td class="mono">bsp_audio_init</td><td>空实现，打一行日志</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_audio.c</td><td class="mono">bsp_audio_play_track</td><td>空实现，打日志 + 计数</td></tr>
+
+<!-- app_imu -->
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">vec_dot</td><td>内部·三维点积</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">vec_norm</td><td>内部·三维模长</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">app_imu_init</td><td>清空 g_imu，归一化剑身轴向 L̂</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono"><strong>app_imu_update</strong></td><td><strong>姿态解算核心</strong>·五步算出 40 多个字段</td></tr>
+
+<!-- app_gesture -->
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_gesture.c</td><td class="mono">dot3</td><td>内部·三维点积</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_gesture.c</td><td class="mono">app_gesture_init</td><td>记起点，冷却时间戳预置成「刚触发过」</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_gesture.c</td><td class="mono"><strong>app_gesture_update</strong></td><td><strong>三招判定核心</strong>·静默→特征→取最大→去抖→冷却→push</td></tr>
+
+<!-- app_light -->
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">fx_duration</td><td>内部·灯效时长查表</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">set_pos_scaled</td><td>内部·按比例缩放写一个位置</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">fill_base</td><td>内部·铺暗底光</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">fx_env</td><td>内部·时间包络（前12%起、后35%收）</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">render_idle</td><td>内部·待机呼吸三角波</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">render_thrust</td><td>内部·刺：全白 255→55 衰减</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">render_cloud</td><td>内部·云：青紫色块横扫</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">render_lift</td><td>内部·撩：红→粉白彗星冲向尖</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">app_light_init</td><td>回待机，清缓冲</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono">app_light_play</td><td>触发一个灯效</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_light.c</td><td class="mono"><strong>app_light_tick</strong></td><td><strong>灯效核心</strong>·自限流 16ms → 状态切换 → 渲染 → commit</td></tr>
+
+<!-- app_event -->
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_event.c</td><td class="mono">app_event_init</td><td>头尾指针清零</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_event.c</td><td class="mono">app_event_push</td><td>入队（满则丢弃，不阻塞）</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_event.c</td><td class="mono">app_event_pop</td><td>出队</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_event.c</td><td class="mono">app_event_count</td><td>当前积压数，调试用</td></tr>
+
+<!-- app_sword -->
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">indicate_fault</td><td>内部·整条刷红报警</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">on_gesture</td><td>内部·<strong>动作→灯效/音效映射表</strong></td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono"><strong>app_init</strong></td><td>上电初始化总序列（阻塞约 1 秒）</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">app_sword_clear_peaks</td><td>清零三个 peak 统计</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">app_sword_imu_step</td><td>传感器步进（imu_task 调）</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">app_sword_light_step</td><td>灯效步进（led_task 调）</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="wheretochange">7 · 要改东西去哪改</h2>
+
+<p>按「我想改…」查，不用管别的文件。<strong>★ = 最常改的。</strong></p>
+
+<table>
+<thead><tr><th style="width:38%">我想改</th><th style="width:30%">改哪</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td>★ 灯珠数量</td><td class="mono">bsp_config.h → WS2812_LED_NUM</td><td>LINEAR 布局下填实际颗数</td></tr>
+<tr><td>★ 灯珠布局（直线 ↔ 41 颗 U 形）</td><td class="mono">bsp_config.h → WS2812_LAYOUT</td><td>改一行，别的代码不用动</td></tr>
+<tr><td>★ 灯带接在哪个 GPIO</td><td class="mono">bsp_config.h → WS2812_GPIO</td><td>默认 48；不亮依次试 38 / 21 / 47</td></tr>
+<tr><td>★ 三招判定灵敏度</td><td class="mono">bsp_config.h 第四节</td><td><code class="inl">THRUST_ACC_TH_G</code> / <code class="inl">CLOUD_HORIZ_RATIO</code> / <code class="inl">LIFT_VERT_RATIO</code></td></tr>
+<tr><td>★ 误触发 / 一次挥动触发多次</td><td class="mono">bsp_config.h → GEST_ARM_DELAY_MS / GEST_COOLDOWN_MS / GEST_CONFIRM_SAMPLES</td><td>800 / 200 / 2</td></tr>
+<tr><td>IMU 接在哪两个脚</td><td class="mono">bsp_config.h → IMU_I2C_SDA_GPIO / IMU_I2C_SCL_GPIO</td><td>默认 4 / 5</td></tr>
+<tr><td>I2C 速度</td><td class="mono">bsp_config.h → IMU_I2C_HZ</td><td>400000。<strong>调低到 100k 采样就跟不上了</strong></td></tr>
+<tr><td>采样率</td><td class="mono">bsp_config.h → IMU_SAMPLE_HZ</td><td>200。改它会连带影响 <code class="inl">IMU_PERIOD_MS</code></td></tr>
+<tr><td>上电标定时长</td><td class="mono">bsp_config.h → IMU_CALIB_MS</td><td>1000。太短零偏不准，太长等得烦</td></tr>
+<tr><td>重力低通快慢</td><td class="mono">bsp_config.h → IMU_GRAV_LPF_SHIFT</td><td>5。调小=跟得快但容易被挥剑带跑</td></tr>
+<tr><td>★ 灯效颜色</td><td class="mono">bsp_config.h 第五节 FX_COLOR_*</td><td>待机/刺/云/撩四组 RGB</td></tr>
+<tr><td>★ 灯效时长</td><td class="mono">bsp_config.h → FX_*_MS</td><td>140 / 260 / 320 / 呼吸 2400</td></tr>
+<tr><td>灯效总亮度上限</td><td class="mono">bsp_config.h → WS2812_MAX_BRIGHTNESS</td><td>LINEAR 255 / U41 100（41 颗拉满 2.46A）</td></tr>
+<tr><td>渲染帧率</td><td class="mono">bsp_config.h → FX_RENDER_PERIOD_MS</td><td>16ms ≈ 60fps</td></tr>
+<tr><td>上电自检亮多久</td><td class="mono">bsp_config.h → WS2812_SELFTEST_STEP_MS</td><td>≤2 颗时强制 300ms</td></tr>
+<tr><td>关掉调参日志</td><td class="mono">bsp_config.h → TUNE_LOG_ENABLE</td><td>设 0</td></tr>
+<tr><td>调参日志频率</td><td class="mono">bsp_config.h → TUNE_LOG_PERIOD_MS</td><td>500ms</td></tr>
+<tr><td>三招对应哪首曲子</td><td class="mono">bsp_config.h → SFX_TRACK_THRUST/CLOUD/LIFT</td><td>1 / 2 / 3</td></tr>
+<tr><td>坐标系（装反了 / 换了装配方向）</td><td class="mono">bsp_config.h → SWORD_AXIS_X/Y/Z</td><td>当前 (0,1,0)，内部自动归一化</td></tr>
+<tr><td>★ 任务优先级 / 绑哪个核</td><td class="mono">src/main.c 顶部 6 个宏</td><td>APP_CORE / *_TASK_PRIO / *_TASK_STACK</td></tr>
+<tr><td>换回 JQ8900 或上 I2S</td><td class="mono">src/bsp/bsp_audio.c</td><td>只改这一个文件，app 层不动</td></tr>
+<tr><td>WS2812 时序（灯闪/颜色错时才动）</td><td class="mono">bsp_config.h → WS2812_T0H_NS 等四个</td><td>单位 ns，要给 50 的整数倍</td></tr>
+<tr><td>加一个新动作（比如劈）</td><td class="mono">app_gesture.c + app_event.h + app_light.c</td><td>枚举里已有 GEST_CHOP 占位</td></tr>
+<tr><td>加一个新灯效</td><td class="mono">app_light.c + app_light.h</td><td>加 FX_ 宏 + render_ 函数 + switch 分支</td></tr>
+</tbody>
+</table>
+
+<div class="warn">
+<strong>改算法的红线：</strong>
+<code class="inl">app_imu.c</code> / <code class="inl">app_gesture.c</code> / <code class="inl">app_light.c</code> / <code class="inl">app_event.c</code>
+这四个文件和 ARM 版<strong>逐字节相同</strong>。
+要改它们，<strong>请连 ARM 版一起改</strong>，否则两个工程行为会分叉，以后没法互相验证。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="build">8 · 编译 / 烧写 / 看日志</h2>
+
+<h3>环境（已经装好了，不用重装）</h3>
+<table>
+<tr><th>组件</th><th>版本</th><th>位置</th></tr>
+<tr><td>PlatformIO Core</td><td>6.2.0</td><td class="mono">C:\Users\CD\.platformio\penv\Scripts\pio.exe</td></tr>
+<tr><td>framework-espidf</td><td>6.1.0 (4.60100.0)</td><td class="mono">C:\Users\CD\.platformio\packages\framework-espidf</td></tr>
+<tr><td>xtensa 工具链</td><td>15.2.0 (esp-15.2.0_20251204)</td><td class="mono">…\packages\toolchain-xtensa-esp-elf</td></tr>
+<tr><td>esptool</td><td>5.4.0</td><td class="mono">…\packages\tool-esptool\esptool.exe</td></tr>
+</table>
+
+<h3>三条命令</h3>
+<pre><span class="c"># 0) 每次都先设这一句（国内 pip 必需，见 SWD-0020）</span>
+$env:PIP_CONFIG_FILE = "$env:TEMP\pip-mirror.ini"
+$pio = "C:\Users\CD\.platformio\penv\Scripts\pio.exe"
+
+<span class="c"># 1) 编译（约 76 秒，全量；改一个文件后增量只要几秒）</span>
+&amp; $pio run -d "D:\My_Project\Sword\ESP32_S3"
+
+<span class="c"># 2) 板子插上：编译 + 烧写（自动找串口、自动选偏移）</span>
+&amp; $pio run -d "D:\My_Project\Sword\ESP32_S3" -t upload
+
+<span class="c"># 3) 串口日志（115200），Ctrl+C 退出</span>
+&amp; $pio device monitor -d "D:\My_Project\Sword\ESP32_S3"</pre>
+
+<h3>成功的标志</h3>
+<pre>RAM:   [=         ]   5.4% (used 17744 bytes from 327680 bytes)
+Flash: [==        ]  22.5% (used 235581 bytes from 1048576 bytes)
+Successfully created ESP32-S3 image.
+========================= [SUCCESS] Took 76.47 seconds =========================</pre>
+
+<h3>不装 PlatformIO 也能烧</h3>
+<p><code class="inl">bin\sword_s3_firmware_16MB.bin</code> 是已经合并好的单文件（含 bootloader + 分区表 + 应用）。
+用乐鑫 <strong>Flash Download Tool</strong>：芯片选 ESP32-S3，只填一行 <code class="inl">0x0</code> → 这个 bin，Flash 选 16MB。</p>
+
+<div class="tip">
+<strong>什么时候需要删 sdkconfig：</strong>
+改了 <code class="inl">sdkconfig.defaults</code> 之后，必须先删掉
+<code class="inl">sdkconfig.esp32-s3-devkitc-1</code> 再编译，否则 PlatformIO 不会重新生成配置。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="trouble">9 · 故障排查</h2>
+
+<p>按现象查。每条都写了「怎么确认」和「怎么处理」。</p>
+
+<h3>灯相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th style="width:34%">先怎么确认</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>灯完全不亮</strong></td>
+  <td>看串口有没有 <code class="inl">ws2812: init ok: N LED(s) on GPIOnn</code></td>
+  <td>① 没这行 → RMT 初始化失败，看 <code class="inl">rmt_new_tx_channel failed</code><br>
+      ② 有这行但灯不亮 → <strong>大概率 GPIO 号不对</strong>，改 <code class="inl">WS2812_GPIO</code>，依次试 38 / 21 / 47<br>
+      ③ 再看灯带 5V 供电和 GND 有没有共地</td>
+</tr>
+<tr>
+  <td><strong>灯常亮红色</strong></td>
+  <td>看串口 <code class="inl">MPU6050 init failed, rc=?</code></td>
+  <td>这是<strong>故意的报警</strong>：IMU 挂了。rc=1 总线起不来，rc=2 探活失败，rc=3 配置写失败。去查 I2C 接线</td>
+</tr>
+<tr>
+  <td><strong>灯只亮绿色闪一下就灭</strong></td>
+  <td>—</td>
+  <td>那是在自检（单颗灯亮 300ms）。如果之后不再亮，说明进不了待机呼吸 —— 看 app_init 有没有跑完</td>
+</tr>
+<tr>
+  <td><strong>颜色不对</strong>（该白的是红）</td>
+  <td>—</td>
+  <td>WS2812B 是 <strong>GRB</strong> 不是 RGB，代码里已经处理。如果颜色错乱，先怀疑 <code class="inl">WS2812_T0H_NS</code> 那四个时序值</td>
+</tr>
+<tr>
+  <td><strong>灯闪烁 / 呼吸不顺</strong></td>
+  <td>—</td>
+  <td>① 时序不准：核对四个 NS 值是不是 50 的整数倍<br>
+      ② 供电不足：41 颗拉满 2.46A，18650 直供容易掉压</td>
+</tr>
+</tbody>
+</table>
+
+<h3>串口相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th style="width:34%">先怎么确认</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>串口完全没输出</strong></td>
+  <td><code class="inl">pio device list</code> 看有没有口</td>
+  <td>① USB 线只有电没有数据（换线）<br>
+      ② 板子有<b>两个 USB 口</b>，UART 那个才有日志<br>
+      ③ 驱动没装（CP210x / CH340）<br>
+      ④ 波特率不是 115200</td>
+</tr>
+<tr>
+  <td><strong>烧写报错 / 找不到设备</b></td>
+  <td>看报错里的串口号</td>
+  <td>① <strong>按住 BOOT(GPIO0) 再点复位</strong>进下载模式<br>
+      ② 关掉占用串口的软件（串口助手）<br>
+      ③ 换 USB 口 / 换线</td>
+</tr>
+<tr>
+  <td><strong>日志里 <code class="inl">%f</code> 打出来是空的</strong></td>
+  <td>看 <code class="inl">tilt=</code> 后面是不是空白</td>
+  <td><code class="inl">CONFIG_LIBC_NEWLIB_NANO_FORMAT</code> 被打开了。检查 <code class="inl">sdkconfig.defaults</code>（见 SWD-0021）</td>
+</tr>
+</tbody>
+</table>
+
+<h3>IMU 相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th style="width:34%">先怎么确认</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>WHO_AM_I = 0x00</strong></td>
+  <td>日志里 <code class="inl">WHO_AM_I = 0x00</code></td>
+  <td>I2C 没通。① <strong>SDA / SCL 接反了</strong>（最常见的）<br>② 没接上拉电阻（MPU6050 模块一般自带 4.7k）<br>③ 供电：模块要 3.3V</td>
+</tr>
+<tr>
+  <td><strong>WHO_AM_I = 0xFF</strong></td>
+  <td>同上</td>
+  <td>总线被拉高或器件根本不在。查接线 + 换一根杜邦线</td>
+</tr>
+<tr>
+  <td><strong>WHO_AM_I = 0x74</strong></td>
+  <td>—</td>
+  <td><strong>这是正常的</strong>，兼容片会回 0x74，代码只要求不是 0x00/0xFF（SWD-0008）</td>
+</tr>
+<tr>
+  <td><strong>标定后 bias 特别大</strong></td>
+  <td>看 <code class="inl">bias = x / y / z</code></td>
+  <td>标定那一秒板子在动。规范值应该在几十以内。<strong>重新上电，手离开再等 1 秒</strong></td>
+</tr>
+<tr>
+  <td><strong>tilt 一直是 0 或乱跳</strong></td>
+  <td>看日志 <code class="inl">tilt=</code></td>
+  <td>正常范围 −1 ~ +1。一直 0 → <code class="inl">g_imu.valid</code> 一直是 0，数据没好。乱跳 → 线松</td>
+</tr>
+</tbody>
+</table>
+
+<h3>动作识别相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th style="width:34%">先怎么确认</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>三招都判不出来</strong></td>
+  <td>挥的时候盯 <code class="inl">peak</code> 三个数</td>
+  <td>peak 始终 &lt; 1.0 → <strong>阈值定高了</strong>。往下调 <code class="inl">THRUST_ACC_TH_G</code>（默认 1.00，试 0.7）或 <code class="inl">*_TIPV_TH</code>（默认 300，试 200）</td>
+</tr>
+<tr>
+  <td><strong>一开机就误触发</strong></td>
+  <td>看是不是上电 1 秒内发生的</td>
+  <td>加大 <code class="inl">GEST_ARM_DELAY_MS</code>（800 → 1500）</td>
+</tr>
+<tr>
+  <td><strong>一次挥动触发好几次</strong></td>
+  <td>看 <code class="inl">fire=</code> 跳了几个</td>
+  <td>加大 <code class="inl">GEST_COOLDOWN_MS</code>（200 → 400）或 <code class="inl">GEST_CONFIRM_SAMPLES</code>（2 → 3）</td>
+</tr>
+<tr>
+  <td><strong>云和撩分不开</strong></td>
+  <td>看 <code class="inl">C=</code> 和 <code class="inl">L=</code> 是不是同时接近 1</td>
+  <td>调两个 ratio 拉开差距：<code class="inl">CLOUD_HORIZ_RATIO</code> 和 <code class="inl">LIFT_VERT_RATIO</code>，让它们的和明显大于 1</td>
+</tr>
+<tr>
+  <td><strong>静止时 T/C/L 就接近 1</strong></td>
+  <td>看空闲几秒的日志</td>
+  <td><strong>阈值定低了</strong>，往上调。静止时三个值都应该接近 0</td>
+</tr>
+<tr>
+  <td><strong>刺永远判不出来</strong></td>
+  <td>做刺时看 <code class="inl">tilt</code></td>
+  <td>刺要求 <code class="inl">|tilt| &lt; 0.50</code>（剑身近水平）。如果你握着剑是竖的，永远不满足 —— 把剑放平再刺</td>
+</tr>
+</tbody>
+</table>
+
+<h3>编译相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr><td><strong>编译报 sdkconfig / Kconfig 错</strong></td><td>删 <code class="inl">sdkconfig.esp32-s3-devkitc-1</code> 重新编译</td></tr>
+<tr><td><strong>卡在下载 / pip 超时</strong></td><td>设 <code class="inl">$env:PIP_CONFIG_FILE</code>（SWD-0020）。IDF 的 venv 建挂了就删 <code class="inl">~\.platformio\penv\.espidf-*</code></td></tr>
+<tr><td><strong>改了 sdkconfig.defaults 没生效</strong></td><td>同上，必须删掉生成的 sdkconfig 再编</td></tr>
+<tr><td><strong>找不到头文件</strong></td><td>检查 <code class="inl">platformio.ini</code> 里的 <code class="inl">-Iinclude/bsp -Iinclude/app</code></td></tr>
+</tbody>
+</table>
+
+<h3>板子相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr><td><strong>串口打印 psram: 0 MB</strong></td><td>板子不是真 R8（八线 PSRAM）。N16R8 有假货，买的时候认准。八线配置见 <code class="inl">sdkconfig.defaults</code> 的 <code class="inl">CONFIG_SPIRAM_MODE_OCT</code></td></tr>
+<tr><td><strong>串口打印 flash: 8 MB 而不是 16</strong></td><td>同上，或者 sdkconfig 没重新生成</td></tr>
+<tr><td><strong>反复重启</strong></td><td>供电不够（USB 口电流不足）或看门狗喂狗不及。先看复位原因日志</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="pins">10 · 引脚与硬件死区</h2>
+
+<h3>本项目用到的引脚</h3>
+<table>
+<tr><th>功能</th><th>GPIO</th><th>在哪改</th><th>备注</th></tr>
+<tr><td>WS2812 数据</td><td class="mono"><strong>48</strong></td><td class="mono">WS2812_GPIO</td><td>成品最小板板载 RGB 灯最常见接法</td></tr>
+<tr><td>MPU6050 SDA</td><td class="mono"><strong>4</strong></td><td class="mono">IMU_I2C_SDA_GPIO</td><td>400kHz，模块一般自带 4.7k 上拉</td></tr>
+<tr><td>MPU6050 SCL</td><td class="mono"><strong>5</strong></td><td class="mono">IMU_I2C_SCL_GPIO</td><td>—</td></tr>
+<tr><td>USB D− / D+</td><td class="mono">19 / 20</td><td>—</td><td>原生 USB，固定不可改</td></tr>
+<tr><td>UART0 日志</td><td class="mono">43 / 44</td><td>—</td><td>烧写和日志都走这里</td></tr>
+</table>
+
+<div class="warn">
+<h4 style="margin-top:0">N16R8 有十个脚是废的，别往上接东西</h4>
+<table style="margin:8px 0 0">
+<tr><th>GPIO</th><th>被谁占了</th></tr>
+<tr><td class="mono">26 ~ 32</td><td>片内 Quad SPI Flash</td></tr>
+<tr><td class="mono">33 ~ 37</td><td><strong>八线（Octal）PSRAM</strong> —— R8 才有的问题</td></tr>
+</table>
+<p style="margin-bottom:0"><strong>实际可用：0~18、21~25、38~42、47、48</strong></p>
+</div>
+
+<h4>有特殊用途、默认别动的</h4>
+<table>
+<tr><th>GPIO</th><th>用途</th></tr>
+<tr><td class="mono">0</td><td>BOOT 按键（strapping）</td></tr>
+<tr><td class="mono">3 / 45 / 46</td><td>其他 strapping 脚</td></tr>
+<tr><td class="mono">19 / 20</td><td>原生 USB</td></tr>
+<tr><td class="mono">39 ~ 42</td><td>JTAG（能用，但接调试器时会冲突）</td></tr>
+<tr><td class="mono">43 / 44</td><td>UART0 日志口</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="tuning">11 · 阈值调校方法</h2>
+
+<p>这是移植到 ESP32 的<strong>主要目的</strong> —— STM32 版「能用但不精准」，
+根因是那些阈值当初是靠感觉定的，没有数据支撑。</p>
+
+<h3>看什么</h3>
+<p>每 500ms 一行日志：</p>
+<pre>I (12345) main: tilt=-0.02 T=0.31 C=1.84 L=0.00 | peak 0.31/1.84/0.00 | fire=1</pre>
+
+<table>
+<tr><th>字段</th><th>含义</th><th>正常范围</th></tr>
+<tr><td class="mono">tilt</td><td>剑身姿态。<code class="inl">L̂·ĝ</code></td><td>−1 剑尖朝上 ~ +1 剑尖朝下，<strong>0 = 水平</strong></td></tr>
+<tr><td class="mono">T</td><td>本拍「刺」的归一化强度</td><td>静止 ≈ 0，命中 ≥ 1.0</td></tr>
+<tr><td class="mono">C</td><td>本拍「云」的归一化强度</td><td>同上</td></tr>
+<tr><td class="mono">L</td><td>本拍「撩」的归一化强度</td><td>同上</td></tr>
+<tr><td class="mono">peak</td><td>上电以来三招各自的最大值</td><td><strong>调阈值主要看这个</strong></td></tr>
+<tr><td class="mono">fire</td><td>累计触发次数</td><td>跟着挥剑 +1</td></tr>
+</table>
+
+<h3>三步调法</h3>
+
+<h4>第一步 · 验静态</h4>
+<p>板子放桌上<strong>别动</strong>，看 10 秒日志：</p>
+<ul class="tight">
+<li><code class="inl">T C L</code> 应该都在 0.05 以下</li>
+<li><code class="inl">tilt</code> 稳定在一个值不跳</li>
+<li>如果静止时值就接近 1.0 → <strong>阈值定低了</strong>，往上调</li>
+</ul>
+
+<h4>第二步 · 量动作</h4>
+<p>一个动作只做一次，然后<strong>立刻停下</strong>，看 <code class="inl">peak</code>：</p>
+<table>
+<tr><th>peak 的值</th><th>说明</th><th>怎么改</th></tr>
+<tr><td>&lt; 0.6</td><td>阈值定得<strong>太高</strong>，正常动作都过不了</td><td>参数 ×0.7</td></tr>
+<tr><td>0.6 ~ 1.2</td><td>勉强</td><td>参数 ×0.85</td></tr>
+<tr><td>1.2 ~ 3</td><td><strong>合适</strong></td><td>不用改</td></tr>
+<tr><td>&gt; 5</td><td>阈值太低，容易误触发</td><td>参数 ×1.3</td></tr>
+</table>
+
+<h4>第三步 · 验误触发</h4>
+<p>做<strong>别的</strong>动作（比如正常放剑、走路、拿起来），看会不会误触发。
+会的话优先加 <code class="inl">GEST_CONFIRM_SAMPLES</code>（2 → 3），比调阈值更有效。</p>
+
+<h3>三个核心参数在哪</h3>
+<table>
+<tr><th>参数</th><th>默认</th><th>管什么</th></tr>
+<tr><td class="mono">THRUST_ACC_TH_G</td><td>1.00 g</td><td>刺的门槛：沿剑身的动态加速度</td></tr>
+<tr><td class="mono">CLOUD_HORIZ_RATIO</td><td>0.60</td><td>云的门槛：剑尖速度里水平分量要占多少</td></tr>
+<tr><td class="mono">LIFT_VERT_RATIO</td><td>0.60</td><td>撩的门槛：剑尖速度里向上分量要占多少</td></tr>
+</table>
+
+<div class="note">
+<strong>两个 ratio 的互斥关系：</strong>
+同一个速度方向不可能「主要水平」又「主要向上」（两者夹角 90°）。
+只要 <code class="inl">CLOUD_HORIZ_RATIO + LIFT_VERT_RATIO &gt; 1</code>，
+就不可能同时成立 —— 这是云和撩不互相抢的数学保证。
+</div>
+
+<h3>下一步（还没做）</h3>
+<p>手调终究有天花板。真正的解法是<strong>录数据、按分布定阈值</strong>：</p>
+<ol>
+<li>加录制模式：按一下录 3 秒原始 IMU（200Hz × 3s = 600 样本 × 12 字节 = <strong>7.2KB</strong>）</li>
+<li>每个动作录 20 遍，静止也录 20 遍当负样本</li>
+<li>USB 导出 CSV，用 numpy 算每个动作特征值的分布</li>
+<li>取「正样本 5 分位」当门槛，留 2 倍余量，验证负样本 99 分位仍无辜触发</li>
+</ol>
+<p>这一步 <strong>F103 做不了</strong>（20KB RAM 录不下 60 组），ESP32 的 8MB PSRAM 随便放。</p>
+
+<hr style="margin:56px 0 24px; border:none; border-top:1px solid var(--line)">
+<p style="font-size:12.6px; color:var(--muted)">
+本文档由代码实际内容生成，函数清单与 <code class="inl">src/</code> 下源码逐一核对。<br>
+相关记忆条目：SWD-0013（分层）、SWD-0014（中断只置标志）、SWD-0016（加速度不扣零偏）、SWD-0021（FreeRTOS tick）。<br>
+最后核对：2026-12-06 · 固件 <code class="inl">bin/sword_s3_firmware_16MB.bin</code>
+</p>
+
+</main>
+</div>
+
+<script>
+(function(){
+  var inp = document.getElementById('f');
+  var cnt = document.getElementById('fcount');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#ftable tbody tr'));
+
+  function update(){
+    var q = inp.value.trim().toLowerCase();
+    var shown = 0;
+    rows.forEach(function(tr){
+      var hit = !q || tr.textContent.toLowerCase().indexOf(q) !== -1;
+      tr.style.display = hit ? '' : 'none';
+      if (hit) shown++;
+    });
+    cnt.textContent = q
+      ? ('匹配 ' + shown + ' / ' + rows.length + ' 个函数')
+      : ('共 ' + rows.length + ' 个函数');
+  }
+  inp.addEventListener('input', update);
+  update();
+
+  // 目录高亮当前区块
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var targets = links.map(function(a){
+    return document.querySelector(a.getAttribute('href'));
+  }).filter(Boolean);
+
+  function onScroll(){
+    var y = window.scrollY + 90;
+    var idx = -1;
+    for (var i = 0; i < targets.length; i++){
+      if (targets[i].offsetTop <= y) idx = i;
+    }
+    links.forEach(function(a,i){
+      if (i === idx){ a.style.background = '#e6f4f1'; a.style.color = '#0f766e'; a.style.borderLeftColor = '#0f766e'; }
+      else { a.style.background = ''; a.style.color = ''; a.style.borderLeftColor = 'transparent'; }
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+})();
+</script>
+</body>
+</html>

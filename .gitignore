@@ -36,3 +36,11 @@ ARM/Sword/MDK-ARM/Sword/
 *.bak
 Thumbs.db
 desktop.ini
+.vscode/
+
+# ---- ESP32-S3 / PlatformIO 编译产物 ----
+.pio/
+sdkconfig.esp32-s3-devkitc-1
+
+# 合并好的可烧写固件要入库（抵消上面的 *.bin）
+!ESP32_S3/bin/*.bin

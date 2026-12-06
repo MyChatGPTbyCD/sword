@@ -1,0 +1,42 @@
+# ============================================================
+#  ESP32-S3-WROOM-1-N16R8 硬件配置
+#  16 MB Quad SPI Flash + 8 MB Octal SPI PSRAM
+#  改了这里要删掉 sdkconfig 重新生成，否则不生效
+# ============================================================
+
+# ---- Flash: 16 MB ----
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+
+# ---- PSRAM: 8 MB OCT，80 MHz ----
+# 注意：开 OCT PSRAM 后 GPIO33~GPIO37 被占用，不可再作普通 IO
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_BOOT_INIT=y
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# 启动时不跑 PSRAM 全盘 memtest（出厂默认开，约省 100~300 ms 启动时间）
+# CONFIG_SPIRAM_MEMTEST is not set
+
+# ---- CPU: 240 MHz ----
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# ---- FreeRTOS: 1ms tick ----
+# 默认 100Hz（10ms/tick）对这个项目是致命的：
+#   200Hz 采样需要 5ms 周期，pdMS_TO_TICKS(5) 会被算成 0；
+#   灯效 16ms 也只剩 1~2 个 tick 的粒度。
+# 240MHz 下 1kHz tick 的开销可以忽略。
+CONFIG_FREERTOS_HZ=1000
+
+# ---- printf 支持浮点 ----
+# nano 格式化会把 %f 变成空输出，而调参日志全靠 %.2f，必须关掉。
+# 注意 IDF 6.x 里这个选项叫 LIBC_NEWLIB_*（老版本是 NEWLIB_*），
+# 而且默认就是 n；这里显式钉死，防止以后改默认值把它翻上去。
+# CONFIG_LIBC_NEWLIB_NANO_FORMAT is not set
+
+# ---- 日志：默认 INFO，走 UART0 ----
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# ---- 主任务栈：手势运算比默认稍深 ----
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
