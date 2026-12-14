@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -124,7 +124,7 @@
   <a href="#app" class="sub">APP 层 · 5 个模块</a>
 
   <h2>速查</h2>
-  <a href="#funcindex">6 · 函数总索引（56 个）</a>
+  <a href="#funcindex">6 · 函数总索引（88 个）</a>
   <a href="#wheretochange">7 · 要改东西去哪改</a>
 
   <h2>实操</h2>
@@ -219,8 +219,18 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
 <div class="tree"><span class="dir">ESP32_S3/</span>
 ├── <span class="dir">platformio.ini</span>          <span class="cm">工程配置：板子型号、框架、头文件搜索路径</span>
 ├── <span class="dir">sdkconfig.defaults</span>      <span class="cm">硬件配置：16MB Flash / 八线 PSRAM / 240MHz / 1kHz tick</span>
+├── <span class="dir">partitions.csv</span>          <span class="cm">★ 分区表：nvs 24KB + app 3MB + storage 13MB（纯 ASCII）</span>
 ├── <span class="dir">CMakeLists.txt</span>          <span class="cm">PlatformIO 自动生成，别手改</span>
 ├── <span class="dir">README.md</span>               <span class="cm">给人和给 AI 看的快速说明</span>
+│
+├── <span class="dir">docs/</span>                   <span class="cm">★ 三份文档</span>
+│   ├── index.html                   <span class="cm">本手册：工程结构（人看）</span>
+│   ├── ESP32-S3-V1-技术文稿.md      <span class="cm">技术文稿母本，每天更新</span>
+│   ├── ESP32-S3-V1-技术文稿.docx    <span class="cm">由 md2docx.py 导出</span>
+│   └── AI-上下文恢复.md             <span class="cm">对话被压缩后，AI 先读这个</span>
+│
+├── <span class="dir">tools/</span>
+│   └── md2docx.py         <span class="cm">Markdown 母本 -> Word</span>
 │
 ├── <span class="dir">bin/</span>
 │   └── sword_s3_firmware_16MB.bin   <span class="cm">合并好的单文件固件，烧到 0x0</span>
@@ -232,6 +242,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
 │   │   ├── bsp_ws2812.h
 │   │   ├── bsp_mpu6050.h
 │   │   ├── bsp_audio.h
+│   │   ├── bsp_storage.h      <span class="cm">★ 非易失存储接口：KV + 资产文件</span>
 │   │   └── bsp_log.h
 │   └── <span class="dir">app/</span>
 │       ├── app_event.h        <span class="cm">事件结构与动作 ID 枚举</span>
@@ -411,6 +422,8 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
     <tr><td class="mono">bsp_ws2812_clear()</td><td>全黑（= fill(0,0,0)）</td><td>自检前后</td></tr>
     <tr><td class="mono">bsp_ws2812_commit()</td><td><strong>核心函数。</strong>scatter → pack → rmt_transmit → 等完成 → 90us 复位。返回 1 = 发出去了</td><td>每帧一次</td></tr>
     <tr><td class="mono">bsp_ws2812_selftest()</td><td>逐颗点绿核实焊。<strong>&lt;=2 颗时每颗亮 300ms</strong>（25ms 人眼看不见）</td><td>app_init 里一次</td></tr>
+<tr><td class="mono">bsp_ws2812_probe_three()</td><td><strong>台架探灯</strong>：只点首(红)/中(绿)/尾(蓝)三颗，其余全灭。测灯带通不通、颗数、方向</td><td>WS2812_PROBE3_ENABLE=1 时，app_init 里一次</td></tr>
+<tr><td class="mono">bsp_ws2812_probe_flow_step()</td><td><strong>台架流水灯</strong>：带 6 颗尾迹的光点前进一格，每圈换色（红→绿→蓝）；亮度用 FLOW_BRIGHTNESS（200）</td><td>WS2812_PROBE_FLOW_ENABLE=1 时，app_init 循环里每 20ms 一次</td></tr>
     <tr><td class="mono">bsp_ws2812_set_led_raw()</td><td>绕过映射，直接点亮第 idx 颗物理灯。只给自检/排查用</td><td>自检</td></tr>
     <tr><td class="mono">bsp_ws2812_exit_raw()</td><td>退出 raw 模式，回到位置空间</td><td>自检结束</td></tr>
     <tr><td class="mono">bsp_ws2812_is_busy()</td><td>恒返回 0（ESP32 版是同步发送，接口留着兼容）</td><td>没人调</td></tr>
@@ -436,20 +449,184 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_mpu6050.c</span>
-    <span class="lines">约 220 行</span>
+    <span class="lines">625 行</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>把 MPU6050 的 14 字节原始数据搬出来，外加标定陀螺零偏。
     <strong>不出任何算法</strong> —— 解算全在 <code class="inl">app_imu.c</code>。</p>
 
     <table>
-    <tr><th>函数</th><th>作用</th><th>失败返回</th></tr>
+    <tr><th>函数</th><th>作用</th><th>返回</th></tr>
     <tr><td class="mono">mpu_write_reg()</td><td><span class="badge b-app">内部</span> 写一个寄存器</td><td>esp_err_t</td></tr>
     <tr><td class="mono">mpu_read_regs()</td><td><span class="badge b-app">内部</span> 写地址 + 重复起始 + 读 N 字节（= <code class="inl">i2c_master_transmit_receive</code>）</td><td>esp_err_t</td></tr>
-    <tr><td class="mono">bsp_mpu6050_init()</td><td>建 I2C 总线 → 挂从机 → 探活 WHO_AM_I → 复位 → 配量程</td><td><code class="inl">1</code> 总线失败 / <code class="inl">2</code> 探活失败 / <code class="inl">3</code> 配置失败</td></tr>
-    <tr><td class="mono">bsp_mpu6050_read()</td><td><strong>一次读全 14 字节</strong>（acc 6 + 温度 2 + gyro 6）</td><td>0 成功 / 1 失败</td></tr>
-    <tr><td class="mono">bsp_mpu6050_calibrate()</td><td>静止 N 毫秒，累加陀螺读数求平均当零偏</td><td>—</td></tr>
+    <tr><td class="mono">nvs_ready()</td><td><span class="badge b-app">内部</span> NVS 只初始化一次，失败不反复重试</td><td>1 = 可用</td></tr>
+    <tr><td class="mono">bsp_mpu6050_init()</td><td>建 I2C 总线 → 挂从机 → 探活 WHO_AM_I → 复位 → 配量程</td><td><code class="inl">1</code> 总线 / <code class="inl">2</code> 探活 / <code class="inl">3</code> 配置</td></tr>
+    <tr><td class="mono">bsp_mpu6050_read()</td><td><strong>一次读全 14 字节</strong>（acc 6 + 温度 2 + gyro 6）</td><td>0 / 1</td></tr>
+    <tr><td class="mono">measure_window()</td><td><span class="badge b-app">内部</span> <strong>标定核心</strong>：采一个窗口，算零偏 + 三道「动没动」检查</td><td>0 通过 / 1 样本少 / 2 抖 / 3 转 / 4 离谱</td></tr>
+    <tr><td class="mono"><strong>bsp_mpu6050_calibrate()</strong></td><td><strong>对外主函数</strong>：重试 N 轮 → 成功就采用并存 NVS → 全失败读 NVS 兜底 → 再没有就置 0</td><td><code class="inl">BSP_MPU_CALIB_FRESH / STORED / NONE</code></td></tr>
+    <tr><td class="mono">bsp_mpu6050_bias_save()</td><td>把当前零偏写进 NVS（标定成功时自动调）</td><td>0 成功</td></tr>
+    <tr><td class="mono">bsp_mpu6050_bias_load()</td><td>从 NVS 读零偏，校验 magic</td><td>0 读到</td></tr>
+    <tr><td class="mono">bsp_mpu6050_bias_erase()</td><td>清掉 NVS 里的零偏</td><td>0 成功</td></tr>
     </table>
+
+    <h4 id="calib">零偏标定：为什么是「每次上电都测」而不是「存 EEPROM 用一辈子」</h4>
+    <p>这是个很容易想当然的地方。直觉是"零偏是固定值，测一次存起来就行"，但 MEMS 陀螺不是这样：</p>
+    <table>
+    <tr><th>影响零偏的因素</th><th>性质</th></tr>
+    <tr><td>出厂初始零偏</td><td>单个器件就能差到 ±20 dps 量级</td></tr>
+    <tr><td><strong>温度漂移</strong></td><td>温度每变 1°C 漂几个 0.0x dps，换季节直接变几个 dps</td></tr>
+    <tr><td>上电重复性</td><td>每次上电零位都会变一点</td></tr>
+    <tr><td>焊接应力 / 老化</td><td>缓慢变化</td></tr>
+    </table>
+    <p>所以「25°C 标定好存起来，40°C 拿出来直接用」的旧值，<strong>大概率比现场测的更差</strong>。
+    这也是 PX4 / Betaflight / ST 官方例程统一采用上电静止标定的原因。</p>
+
+    <p><strong>但"每次测"有一个必须解决的坑：测的时候板子在动。</strong>
+    你上电时正好把剑拿起来，1 秒窗口采到 100 dps 的运动，零偏就被写成 +100，
+    之后三招全错，而且<strong>完全静默没有任何报错</strong>。
+    所以这里加了三道检查：</p>
+
+    <table>
+    <tr><th>判据</th><th>门槛</th><th>抓什么</th></tr>
+    <tr><td>陀螺标准差</td><td class="mono">IMU_CALIB_MAX_STD_DPS = 2.0</td><td>抖动、挥动、走路</td></tr>
+    <tr><td>加速度标准差</td><td class="mono">IMU_CALIB_MAX_ACC_STD_G = 0.020</td><td><strong>匀速转动</strong>（陀螺方差抓不到，但重力方向在变）</td></tr>
+    <tr><td>零偏幅值</td><td class="mono">IMU_CALIB_MAX_BIAS_DPS = 100</td><td>离谱值兜底</td></tr>
+    </table>
+
+    <p>门槛数值是仿真扫描定的（静止噪声 0.004 g）：</p>
+    <pre>转速        0 dps   →  acc sd 0.004 g   通过
+手抖        3 dps   →  acc sd 0.015 g   通过
+轻微晃      8 dps   →  acc sd 0.041 g   拒绝
+明显转     15 dps   →  acc sd 0.075 g   拒绝</pre>
+
+    <div class="warn">
+    <strong>一个理论上无解、必须承认的盲区：</strong><br>
+    如果剑<strong>绕竖直轴（重力方向）匀速转动</strong>，重力方向不变（加速度纹丝不动），
+    陀螺也只看到一根恒定角速度 —— 这在数学上和零偏<strong>完全一样</strong>，
+    任何单窗口算法都无法区分。<br>
+    实际手持不可能做到 1 秒完美匀速（总有起停，那就会产生方差），所以概率很低；
+    真踩到了靠「零偏幅值 100 dps」那道兜底。
+    </div>
+
+    <h4>失败时的降级链</h4>
+    <pre>测成功          → 用它，同时存进 NVS                        → FRESH
+测失败 × 3 轮   → 读 NVS 里的旧值（会有温漂误差）            → STORED
+NVS 也没有      → <strong>置 0（等于不扣零偏）</strong>，绝不留下一个错误的偏移  → NONE</pre>
+    <p>宁可不准也不要错 —— 一个错误的偏移会让三招<strong>系统性地</strong>全错，
+    而零偏为 0 只是精度差一点（判定门限是 150~300 dps，几个 dps 的误差是噪声）。</p>
+
+    <h4 id="axis">加速度真正需要校准的东西：剑身轴向 L̂</h4>
+    <div class="note">
+    <strong>加速度零偏不用校准，这一点是能证明的：</strong><br>
+    <code class="inl">acc_dyn = acc − grav</code> 是差值，零偏在两边同时出现，<strong>精确抵消</strong>
+    （仿真实测：带 40 mg 零偏与不带，峰值差 <code class="inl">0.000e+00</code>）；<br>
+    <code class="inl">tilt</code> 用归一化的 <code class="inl">ĝ</code>，40 mg 零偏只造成
+    <code class="inl">0.0008</code> 的误差（≈0.05°）。
+    </div>
+    <p>但 <code class="inl">SWORD_AXIS_*</code> 是编译期写死的 <code class="inl">(0,1,0)</code>，
+    而 IMU 是手工焊在板上的，对位误差轻松 5~10°。<strong>这个才是大头：</strong></p>
+    <table>
+    <tr><th>L̂ 偏角</th><th>tilt 误差</th><th>刺的投影损失</th><th>占 0.50 门限</th></tr>
+    <tr><td>0°</td><td class="mono">0.000</td><td class="mono">0.000 g</td><td>—</td></tr>
+    <tr><td>5°</td><td class="mono">0.087</td><td class="mono">0.008 g</td><td>17%</td></tr>
+    <tr><td><strong>10°</strong></td><td class="mono"><strong>0.174</strong></td><td class="mono">0.030 g</td><td><strong>34%</strong></td></tr>
+    <tr><td>20°</td><td class="mono">0.342</td><td class="mono">0.121 g</td><td>68%</td></tr>
+    </table>
+    <p><strong>对照：</strong>同样 0.0008 的 tilt 误差，40 mg 零偏只需要 L̂ 歪
+    <strong>0.1°</strong> 就能造成 —— 也就是说轴向误差比零偏敏感约 <strong>100 倍</strong>。</p>
+
+    <h4>怎么自动测（必须竖直，平放做不到）</h4>
+    <div class="warn">
+    <strong>为什么平放不行（不是固件问题，是信息量问题）：</strong><br>
+    L̂ 是三维单位向量 = <strong>2 个自由度</strong>，而每种姿态只给<strong>一条</strong>方程
+    <code class="inl">L̂·ĝ = cos(夹角)</code>。<br>
+    平放时剑身⊥重力（90°）→ 只有 1 条方程 → 还剩 1 个自由度。<br>
+    <strong>而且换朝向再平放拿不到新方程</strong> —— 绕竖直轴转动时，重力在传感器坐标系里完全不变
+    （仿真实测 8 个朝向，读数全是 <code class="inl">[0,0,-1]</code>）。<br>
+    被消掉的那个自由度是<strong>偏航</strong>：传感器相对剑身转了多少度，平放永远测不出来。<br>
+    竖直姿态（0°）时 <code class="inl">L̂ = ±ĝ</code>，两个自由度一次确定。
+    </div>
+    <p><strong>要求只是「剑身垂直且静止」，不一定非要绳子：</strong></p>
+    <table>
+    <tr><th>做法</th><th>评价</th></tr>
+    <tr><td><strong>夹子/胶带把剑柄固定在桌边，剑身垂直垂下</strong></td><td>⭐ 最稳，不用绳子</td></tr>
+    <tr><td>挂绳子</td><td>一样，只是多个挂钩</td></tr>
+    <tr><td>剑尖抵桌面，手扶剑柄</td><td>可以，手抖会触发重试</td></tr>
+    <tr><td>平放</td><td>❌ 物理上做不到</td></tr>
+    </table>
+    <p>竖直静止后，重力方向就等于剑身轴向。读一次窗口内的平均加速度向量，
+    归一化就是 L̂。</p>
+    <pre>过程：
+  1. 挂好剑，等它不摆了
+  2. 上电 -> 红灯（标定中）-> 绿（成功）
+  3. 这一轮标定的同时，自动把 L̂ 测出来存进 NVS
+
+日志会告诉你焊歪了多少度：
+  mpu6050: sword axis MEASURED: (0.0087, 0.9999, -0.0125)  [dot=0.999]
+  sword:   sword axis: MEASURED (0.009, 1.000, -0.013), mounting error 1.0 deg</pre>
+    <p>测得的值每次上电自动加载并使用，编译期常数只当兜底。
+    想回到编译期常数：调 <code class="inl">bsp_mpu6050_axis_erase()</code>。</p>
+    <div class="tip">
+    <strong>只在"剑尖朝下"时才测。</strong>判据是与编译期常数的<strong>带符号</strong>点积
+    &gt; <code class="inl">SWORD_AXIS_AUTOCAL_MIN_DOT</code>（0.90）。倒着挂不会触发，
+    免得把方向录反。平放桌面时 <code class="inl">|tilt| ≈ 0</code>，也不会触发 —— <strong>不会误测</strong>。
+    </div>
+    <h4>标定期间的灯语（不看串口也能判断）</h4>
+    <table>
+    <tr><th>灯</th><th>含义</th><th>对应代码</th></tr>
+    <tr><td><strong>红常亮</strong></td><td>正在标定，别动</td><td><code class="inl">led_hint(255,0,0)</code> 在 calibrate 之前</td></tr>
+    <tr><td><strong>绿</strong></td><td>标定成功</td><td><code class="inl">BSP_MPU_CALIB_FRESH</code></td></tr>
+    <tr><td><strong>黄</strong></td><td>没测成，用了上次存的值</td><td><code class="inl">BSP_MPU_CALIB_STORED</code></td></tr>
+    <tr><td><strong>红闪 3 次</strong></td><td>彻底失败，零偏置 0</td><td><code class="inl">BSP_MPU_CALIB_NONE</code></td></tr>
+    </table>
+    <p>开关在 <code class="inl">bsp_config.h → IMU_CALIB_LED_HINT</code>，设 0 就只看串口。</p>
+
+    <h4>标定怎么摆最稳</h4>
+    <div class="warn">
+    <strong>先纠正一个常见误解：零偏和姿态无关。</strong>
+    陀螺测的是角速度，剑竖着、横着、倒着，只要<strong>不动</strong>，角速度都是 0，测出的零偏一样有效。
+    "挂起来竖直"并不能让零偏更准 —— 真正需要的只有一个字：<strong>静</strong>。
+    </div>
+    <table>
+    <tr><th>摆法</th><th>评价</th></tr>
+    <tr><td><strong>平放桌面</strong></td><td>⭐ 最稳。全长接触，没有任何转动可能，<strong>推荐</strong></td></tr>
+    <tr><td>挂绳子自然垂直</td><td>可以，但<strong>是个单摆</strong>，摆动就是真实转动。必须等摆幅衰减或轻扶稳住</td></tr>
+    <tr><td>握在手上</td><td>最差，手抖就是几 dps 的角速度</td></tr>
+    </table>
+    <div class="tip">
+    <strong>挂绳子其实有反效果：</strong>单摆主要绕<strong>水平轴</strong>摆动，那恰恰是陀螺
+    X、Z 两轴 —— 挂起来时最需要测准的那两轴反而最不安分。平放桌面则三轴全静。
+    </div>
+    <p>如果想强制使用"挂起来"这套流程，打开 <code class="inl">IMU_CALIB_REQUIRE_VERTICAL</code>，
+    剑不是竖着（<code class="inl">|L̂·ĝ| &lt; 0.90</code>）就判失败重测。这是<strong>流程保险，不是提精度</strong>，默认关闭。</p>
+
+    <h4>商品模式：玩家开机零操作</h4>
+    <div class="note">
+    这把剑是要卖的。让玩家开机时「把剑竖直举 1 秒」是设计失败 ——
+    会有人晃、会有人倒着举、会有人在挥动中开机，而且出问题玩家不知道。
+    所以校准归属重新划分：
+    </div>
+    <table>
+    <tr><th>校准项</th><th>本质</th><th>谁做</th><th>频率</th></tr>
+    <tr><td><strong>剑身轴向 L̂</strong></td><td><strong>机械安装量</strong>，焊上去就固定</td><td><strong>工厂产线</strong></td><td>每台一次，永久</td></tr>
+    <tr><td><strong>陀螺零偏</strong></td><td>电学量，随温度漂</td><td>工厂一次 + <strong>运行时自动跟踪</strong></td><td>持续微调</td></tr>
+    </table>
+    <p><strong>开机流程：</strong>已标定的机器绿灯 150ms → 直接待机，<strong>玩家零操作</strong>；
+    未标定的机器才走红灯标定流程（那一次就是工厂标定）。</p>
+
+    <h4>运行时零偏自动跟踪</h4>
+    <p>剑大部分时间是静止的（插在架子上、放桌上、挂墙上）。检测到连续静止就用这段均值刷新零偏：</p>
+    <pre>每拍：  | gyro − bias | &gt; 1.5 dps   -&gt; 认为在动，计数清零
+连续 400 拍（2 秒 @200Hz）都在阈值内   -&gt; 用这 400 拍均值整段替换零偏</pre>
+    <table>
+    <tr><th></th><th>开机标定</th><th>运行时跟踪</th></tr>
+    <tr><td>判据</td><td>窗口内<b>方差</b></td><td>单拍<b>瞬时偏离</b></td></tr>
+    <tr><td>匀速转动</td><td>❌ 方差小，抓不到</td><td>✅ 读数≠0，必超阈值</td></tr>
+    <tr><td>玩家参与</td><td>要静止 1 秒</td><td><b>无</b></td></tr>
+    </table>
+    <p><strong>不写 NVS</strong> —— 只在内存生效，掉电回工厂值，下次上电静止 2 秒又收敛，零额外磨损。</p>
+    <p>调试阶段想每次都重新标定，把 <code class="inl">IMU_FACTORY_CALIB_SKIP_BOOT</code> 设 0
+    （两种配置都实测编译通过）。</p>
 
     <h4>配置的寄存器值（想改量程就动这五行）</h4>
     <pre>PWR_MGMT_1  = 0x01   <span class="c">// 解除休眠，时钟源用 X 轴陀螺 PLL</span>
@@ -493,6 +670,96 @@ ACCEL_CONFIG= 0x10   <span class="c">// ±8g        -> 4096 LSB/g</span></pre>
     <tr><th>函数</th><th>作用</th></tr>
     <tr><td class="mono">bsp_audio_init()</td><td>打一行「没有音频硬件」</td></tr>
     <tr><td class="mono">bsp_audio_play_track(track)</td><td>track = 0 直接返回；否则打日志 + <code class="inl">g_audio_play_count++</code></td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="filecard">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_storage.c</span>
+    <span class="lines">约 500 行 · 非易失存储</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>ESP32-S3 没有片内 EEPROM，16MB 片外 Flash 要当 EEPROM 用。
+    这里把「小数据」和「大文件」分成两条路，统一收口成一个接口。</p>
+
+    <h4>先澄清：这块 Flash 到底是什么</h4>
+    <div class="warn">
+    三个层次经常被混为一谈，必须分开看：
+    </div>
+    <table>
+    <tr><th>层次</th><th>实际情况</th></tr>
+    <tr><td><strong>ESP32-S3 芯片</strong></td><td><strong>片内 0 字节 Flash</strong>。靠外部 SPI Flash 启动，自身没有非易失存储</td></tr>
+    <tr><td><strong>WROOM-1-N16R8 模组</strong></td><td>封装内叠了两颗独立芯片：<strong>16MB SPI NOR Flash</strong> + <strong>8MB 八线 PSRAM</strong></td></tr>
+    <tr><td><strong>外挂 W25Q64 一类</strong></td><td>独立的一颗 <strong>8MB</strong> SPI NOR Flash，挂 SPI2 当普通外设用</td></tr>
+    </table>
+    <p>所以「ESP32-S3 自带的 Flash」这个说法要拆开：真正自带的是<strong>模组封装内的那颗 16MB</strong>，
+    不是芯片内部。模组内那颗走<strong>专用 SPI0/1 总线</strong>、被 cache 直接映射（程序在那儿 XIP 执行）；
+    外挂的只能走 SPI2，不能拿来做 XIP。</p>
+
+    <h4>W25Q64 不是 EEPROM</h4>
+    <table>
+    <tr><th>特性</th><th>W25Q64（SPI NOR Flash）</th><th>真 EEPROM（如 24C256）</th></tr>
+    <tr><td><strong>擦写单位</strong></td><td><strong>4 KB 扇区</strong>（必须整块擦）</td><td><strong>单字节</strong></td></tr>
+    <tr><td><strong>寿命</strong></td><td>约 <strong>10 万次</strong>/扇区</td><td>约 <strong>100 万次</strong>/字节</td></tr>
+    <tr><td>容量</td><td>8 MB</td><td>32 KB</td></tr>
+    <tr><td>写入流程</td><td>读-改-写整扇区</td><td>直接改一个字节</td></tr>
+    </table>
+    <p><strong>结论：把频繁改写的标定值直接写 NOR Flash，会很快磨坏扇区。</strong>
+    正确做法是走 <strong>NVS</strong> —— 它内部做了磨损均衡和掉电保护。</p>
+    <p>当前<strong>不需要外挂</strong>：<code class="inl">storage</code> 分区有 12.94MB 空闲。
+    只有三种情况值得加：内容要可更换、容量超 13MB、想物理隔离。
+    真加了也不影响上层 —— <code class="inl">bsp_storage</code> 已经把后端抽象掉，只换 asset 实现。</p>
+    <h4>为什么分两块</h4>
+    <table>
+    <tr><th>用途</th><th>后端</th><th>分区</th><th>容量</th></tr>
+    <tr><td>陀螺零偏、剑身轴向、设置项</td><td><strong>NVS</strong></td><td class="mono">nvs</td><td>24 KB</td></tr>
+    <tr><td>字库、二维小人动作库、动画帧、音效</td><td><strong>SPIFFS</strong></td><td class="mono">storage</td><td>约 13 MB</td></tr>
+    </table>
+    <p>NVS 是「小、频繁改写、要原子性」；SPIFFS 是「大、按文件读写」。
+    把标定值塞 SPIFFS 又慢又浪费，把几百 KB 字库塞 NVS 会碎片化 —— 所以分开。</p>
+
+    <h4>核心 API</h4>
+    <table>
+    <tr><th>函数</th><th>用途</th></tr>
+    <tr><td class="mono">bsp_storage_init()</td><td>挂 NVS + SPIFFS。资产分区不可用也算成功（返回 NO_PARTITION）</td></tr>
+    <tr><td class="mono">bsp_storage_kv_set/get/erase</td><td>原始键值对，单个值 ≤ 2 KB</td></tr>
+    <tr><td class="mono"><strong>bsp_storage_kv_set_versioned / _get_versioned</strong></td><td><strong>推荐</strong>：数据头加 4 字节 magic + 4 字节长度</td></tr>
+    <tr><td class="mono">bsp_storage_asset_write/read/size/exists/erase</td><td>按文件读写大字库、动画、动作库</td></tr>
+    <tr><td class="mono">bsp_storage_get_info()</td><td>统计两边各用了多少</td></tr>
+    </table>
+
+    <div class="note">
+    <strong>为什么要有 <code class="inl">_versioned</code> 这一对：</strong>
+    以后结构体加字段，Flash 里还躺着旧数据。直接按新结构体解析会得到垃圾值，
+    <strong>而且不报错</strong> —— 最难查的那种 bug。
+    带上 magic + 长度后，对不上就当没有，走默认值。
+    <strong>改结构体时把 magic 换一个数，旧数据自动失效，不用手动擦 Flash。</strong>
+    </div>
+
+    <h4>分区布局（<code class="inl">partitions.csv</code>）</h4>
+    <pre>nvs       data  nvs     0x009000   24 KB     键值对
+phy_init  data  phy     0x00F000    4 KB     射频校准（IDF 用）
+factory   app   factory 0x010000    3 MB     应用
+storage   data  spiffs  0x310000   12.94 MB  字库 / 动画 / 动作库</pre>
+
+    <div class="warn">
+    <strong><code class="inl">partitions.csv</code> 必须是纯 ASCII。</strong>
+    PlatformIO 用系统 locale（中文 Windows 上是 GBK）解析它，
+    写中文注释会直接 <code class="inl">UnicodeDecodeError</code> 构建失败。
+    </div>
+
+    <h4>将来画 PCB 加大容量 EEPROM 怎么办</h4>
+    <p>只改 <code class="inl">bsp_storage.c</code> 的实现，接口语义（返回码、magic 校验）不变，
+    <strong>上层一行不用动</strong>。EEPROM 一般只实现 KV 部分，大字库仍然留在 Flash。</p>
+
+    <h4>现在有什么、还没什么</h4>
+    <table>
+    <tr><th>项目</th><th>状态</th></tr>
+    <tr><td>KV（陀螺零偏、剑身轴向）</td><td>✅ 已实现并在用</td></tr>
+    <tr><td>资产读写 API</td><td>✅ 接口和实现都有</td></tr>
+    <tr><td>字库 / 动画 / 动作库的实际数据</td><td>⏳ 等素材和 PCB，调用 <code class="inl">bsp_storage_asset_write()</code> 就能写进去</td></tr>
     </table>
   </div>
 </div>
@@ -670,14 +937,14 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
   <div class="fc-head">
     <span class="badge b-app">APP</span>
     <span class="path mono">src/app/app_sword.c</span>
-    <span class="lines">188 行 · 为 RTOS 重写</span>
+    <span class="lines">234 行 · 为 RTOS 重写</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>顶层编排。上电初始化序列、两个步进函数、动作到光效音效的映射，全在这。</p>
 
     <table>
     <tr><th>函数</th><th>谁调</th><th>作用</th></tr>
-    <tr><td class="mono">app_init()</td><td>main.c 的 app_main</td><td>灯带 init → 自检 → 音频 init → IMU init → 标定 1 秒 → 算法层就绪 → 先出一帧呼吸</td></tr>
+    <tr><td class="mono">app_init()</td><td>main.c 的 app_main</td><td>灯带 init → 自检（<strong>台架模式：PROBE3=1 只点三颗、PROBE_FLOW=1 流水灯，都停在原地</strong>）→ 音频 init → IMU init → 标定 1 秒 → 算法层就绪 → 先出一帧呼吸</td></tr>
     <tr><td class="mono">app_sword_imu_step(now)</td><td>imu_task</td><td>imu_update → gesture_update → 更新三个 peak 统计</td></tr>
     <tr><td class="mono">app_sword_light_step(now)</td><td>led_task</td><td>清空事件队列（on_gesture）→ app_light_tick</td></tr>
     <tr><td class="mono">app_sword_clear_peaks()</td><td>app_init / 手动</td><td>把三个 peak 统计清零</td></tr>
@@ -700,7 +967,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <!-- ============================================================ -->
 <h2 id="funcindex">6 · 函数总索引</h2>
 
-<p>全部 56 个函数，按层分组。可以直接在下面框里搜（文件名、函数名、作用都能搜）。</p>
+<p>全部 88 个函数，按层分组。可以直接在下面框里搜（文件名、函数名、作用都能搜）。</p>
 <input class="filter" id="f" type="text" placeholder="输入关键字筛选，例如：commit / 灯效 / RMT / 零偏">
 <div id="fcount"></div>
 
@@ -735,17 +1002,47 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_is_busy</td><td>恒返回 0（同步发送，接口兼容）</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono"><strong>bsp_ws2812_commit</strong></td><td><strong>核心</strong>·收尾并推 RMT：scatter → pack → transmit → 90us</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_selftest</td><td>逐颗点绿核实焊（≤2 颗时每颗亮 300ms）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_probe_three</td><td>台架探灯：只点首(红)/中(绿)/尾(蓝)</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_probe_flow_step</td><td>台架流水灯：带尾迹、每圈换色地走一格</td></tr>
 
 <!-- bsp_mpu6050 -->
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_write_reg</td><td>内部·写一个寄存器</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_read_regs</td><td>内部·写地址+重复起始+读 N 字节</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_init</strong></td><td>建总线 → 挂从机 → 探活 → 复位 → 配量程</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_read</strong></td><td>一次读全 14 字节（acc+温度+gyro）</td></tr>
-<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_calibrate</td><td>静止 1 秒标定陀螺零偏</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">nvs_ready</td><td>内部·NVS 只初始化一次</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">measure_window</td><td>内部·标定核心：采窗口 + 三道动没动检查</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_calibrate</strong></td><td><strong>零偏标定主函数</strong>·重试 + NVS 兜底 + 降级</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_save</td><td>零偏写入 NVS（成功时自动）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_load</td><td>从 NVS 读零偏，校验 magic</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_erase</td><td>清掉 NVS 里存的零偏</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_save</td><td>剑身轴向 L̂ 写入 NVS</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_load</td><td>从 NVS 读剑身轴向 L̂</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_erase</td><td>清掉 NVS 轴向，回到编译期常数</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_calibration_complete</strong></td><td><strong>商品模式判据</strong>·零偏+轴向都有效才算已标定</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bias_autozero_step</td><td>内部·运行时静止检测 + 零偏自动刷新（玩家无感）</td></tr>
 
 <!-- bsp_audio -->
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_audio.c</td><td class="mono">bsp_audio_init</td><td>空实现，打一行日志</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_audio.c</td><td class="mono">bsp_audio_play_track</td><td>空实现，打日志 + 计数</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono"><strong>bsp_storage_init</strong></td><td><strong>初始化</strong>·挂 NVS + SPIFFS，失败不阻塞启动</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">kv_open_rw</td><td>内部·检查 NVS 是否已就绪</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_kv_set</td><td>写一个键值对（≤2KB）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_kv_get</td><td>读键值对，长度不符返回 BAD_DATA</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_kv_erase</td><td>删键</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_kv_exists</td><td>键是否存在</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono"><strong>bsp_storage_kv_set_versioned</strong></td><td><strong>推荐用法</strong>·带 magic+长度的写入，改结构体不炸</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono"><strong>bsp_storage_kv_get_versioned</strong></td><td><strong>推荐用法</strong>·magic 对不上当作没有，返回默认值</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">storage_name_ok</td><td>内部·文件名白名单校验（防 ".." 越界）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">storage_build_path</td><td>内部·拼成 /storage/&lt;name&gt; 并检查截断</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_write</td><td>覆盖写资产文件（字库/动画/动作库）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_read</td><td>读资产文件</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_size</td><td>查资产文件大小</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_exists</td><td>资产文件是否存在</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_erase</td><td>删除资产文件</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_asset_available</td><td>资产分区是否可用</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_get_info</td><td>容量统计（KV / 资产各用了多少）</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_storage.c</td><td class="mono">bsp_storage_boot_count</td><td>本次上电是第几次启动（判断存档有多旧）</td></tr>
 
 <!-- app_imu -->
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">vec_dot</td><td>内部·三维点积</td></tr>
@@ -778,7 +1075,9 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_event.c</td><td class="mono">app_event_count</td><td>当前积压数，调试用</td></tr>
 
 <!-- app_sword -->
-<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">indicate_fault</td><td>内部·整条刷红报警</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">indicate_fault</td><td>内部·整条刷红报警（传感器挂）</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">led_hint</td><td>内部·标定期间整条刷一个颜色</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">led_hint_blink</td><td>内部·闪 N 次（标定彻底失败）</td></tr>
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">on_gesture</td><td>内部·<strong>动作→灯效/音效映射表</strong></td></tr>
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono"><strong>app_init</strong></td><td>上电初始化总序列（阻塞约 1 秒）</td></tr>
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_sword.c</td><td class="mono">app_sword_clear_peaks</td><td>清零三个 peak 统计</td></tr>
@@ -795,8 +1094,9 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <table>
 <thead><tr><th style="width:38%">我想改</th><th style="width:30%">改哪</th><th>备注</th></tr></thead>
 <tbody>
-<tr><td>★ 灯珠数量</td><td class="mono">bsp_config.h → WS2812_LED_NUM</td><td>LINEAR 布局下填实际颗数</td></tr>
-<tr><td>★ 灯珠布局（直线 ↔ 41 颗 U 形）</td><td class="mono">bsp_config.h → WS2812_LAYOUT</td><td>改一行，别的代码不用动</td></tr>
+<tr><td>★ 灯珠数量</td><td class="mono">bsp_config.h → WS2812_LED_NUM</td><td>LINEAR 布局下填实际颗数（当前 <strong>200</strong>，200 颗/米）</td></tr>
+<tr><td>★ 灯珠布局（直线 / 41 颗 U 形）</td><td class="mono">bsp_config.h → WS2812_LAYOUT</td><td>当前 200 颗走 LINEAR；U41 那套已作废但保留</td></tr>
+<tr><td>★ 台架测试模式（三颗探灯 / 流水灯）</td><td class="mono">bsp_config.h → WS2812_PROBE3_ENABLE / WS2812_PROBE_FLOW_ENABLE</td><td>两个只开一个；都会停在原地不跑业务。测完都改回 0</td></tr>
 <tr><td>★ 灯带接在哪个 GPIO</td><td class="mono">bsp_config.h → WS2812_GPIO</td><td>默认 48；不亮依次试 38 / 21 / 47</td></tr>
 <tr><td>★ 三招判定灵敏度</td><td class="mono">bsp_config.h 第四节</td><td><code class="inl">THRUST_ACC_TH_G</code> / <code class="inl">CLOUD_HORIZ_RATIO</code> / <code class="inl">LIFT_VERT_RATIO</code></td></tr>
 <tr><td>★ 误触发 / 一次挥动触发多次</td><td class="mono">bsp_config.h → GEST_ARM_DELAY_MS / GEST_COOLDOWN_MS / GEST_CONFIRM_SAMPLES</td><td>800 / 200 / 2</td></tr>
@@ -804,16 +1104,24 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr><td>I2C 速度</td><td class="mono">bsp_config.h → IMU_I2C_HZ</td><td>400000。<strong>调低到 100k 采样就跟不上了</strong></td></tr>
 <tr><td>采样率</td><td class="mono">bsp_config.h → IMU_SAMPLE_HZ</td><td>200。改它会连带影响 <code class="inl">IMU_PERIOD_MS</code></td></tr>
 <tr><td>上电标定时长</td><td class="mono">bsp_config.h → IMU_CALIB_MS</td><td>1000。太短零偏不准，太长等得烦</td></tr>
+<tr><td>★ 标定策略（每次测 / 用旧值）</td><td class="mono">bsp_config.h → IMU_CALIB_POLICY</td><td>默认每次测（<code class="inl">MEASURE_FIRST</code>）</td></tr>
+<tr><td>标定重试次数</td><td class="mono">bsp_config.h → IMU_CALIB_RETRY</td><td>3 轮，每轮 1 秒</td></tr>
+<tr><td>「在动」判定门槛</td><td class="mono">bsp_config.h → IMU_CALIB_MAX_STD_DPS / IMU_CALIB_MAX_ACC_STD_G</td><td>2.0 dps / 0.020 g</td></tr>
+<tr><td>清掉存下来的零偏</td><td class="mono">调 bsp_mpu6050_bias_erase()</td><td>换装配、或怀疑标定一直不对时用</td></tr>
+<tr><td>标定期间的灯语</td><td class="mono">bsp_config.h → IMU_CALIB_LED_HINT</td><td>1 = 红→绿/黄，0 = 只看串口</td></tr>
+<tr><td>要求标定时剑必须竖直</td><td class="mono">bsp_config.h → IMU_CALIB_REQUIRE_VERTICAL</td><td>默认 0。流程保险，不提精度</td></tr>
 <tr><td>重力低通快慢</td><td class="mono">bsp_config.h → IMU_GRAV_LPF_SHIFT</td><td>5。调小=跟得快但容易被挥剑带跑</td></tr>
 <tr><td>★ 灯效颜色</td><td class="mono">bsp_config.h 第五节 FX_COLOR_*</td><td>待机/刺/云/撩四组 RGB</td></tr>
 <tr><td>★ 灯效时长</td><td class="mono">bsp_config.h → FX_*_MS</td><td>140 / 260 / 320 / 呼吸 2400</td></tr>
-<tr><td>灯效总亮度上限</td><td class="mono">bsp_config.h → WS2812_MAX_BRIGHTNESS</td><td>LINEAR 255 / U41 100（41 颗拉满 2.46A）</td></tr>
+<tr><td>灯效总亮度上限</td><td class="mono">bsp_config.h → WS2812_MAX_BRIGHTNESS</td><td>LINEAR <strong>35</strong>（200 颗 ≈1.6A）/ U41 100（41 颗 2.46A）</td></tr>
 <tr><td>渲染帧率</td><td class="mono">bsp_config.h → FX_RENDER_PERIOD_MS</td><td>16ms ≈ 60fps</td></tr>
 <tr><td>上电自检亮多久</td><td class="mono">bsp_config.h → WS2812_SELFTEST_STEP_MS</td><td>≤2 颗时强制 300ms</td></tr>
 <tr><td>关掉调参日志</td><td class="mono">bsp_config.h → TUNE_LOG_ENABLE</td><td>设 0</td></tr>
 <tr><td>调参日志频率</td><td class="mono">bsp_config.h → TUNE_LOG_PERIOD_MS</td><td>500ms</td></tr>
 <tr><td>三招对应哪首曲子</td><td class="mono">bsp_config.h → SFX_TRACK_THRUST/CLOUD/LIFT</td><td>1 / 2 / 3</td></tr>
 <tr><td>坐标系（装反了 / 换了装配方向）</td><td class="mono">bsp_config.h → SWORD_AXIS_X/Y/Z</td><td>当前 (0,1,0)，内部自动归一化</td></tr>
+<tr><td>★ 剑身轴向装歪（IMU 焊偏了）</td><td class="mono">挂剑竖直 + bsp_config.h → SWORD_AXIS_AUTOCAL</td><td>自动测并存 NVS，日志会报 mounting error</td></tr>
+<tr><td>清掉实测的轴向</td><td class="mono">调 bsp_mpu6050_axis_erase()</td><td>回到编译期 (0,1,0)</td></tr>
 <tr><td>★ 任务优先级 / 绑哪个核</td><td class="mono">src/main.c 顶部 6 个宏</td><td>APP_CORE / *_TASK_PRIO / *_TASK_STACK</td></tr>
 <tr><td>换回 JQ8900 或上 I2S</td><td class="mono">src/bsp/bsp_audio.c</td><td>只改这一个文件，app 层不动</td></tr>
 <tr><td>WS2812 时序（灯闪/颜色错时才动）</td><td class="mono">bsp_config.h → WS2812_T0H_NS 等四个</td><td>单位 ns，要给 50 的整数倍</td></tr>
@@ -895,7 +1203,8 @@ Successfully created ESP32-S3 image.
 <tr>
   <td><strong>灯只亮绿色闪一下就灭</strong></td>
   <td>—</td>
-  <td>那是在自检（单颗灯亮 300ms）。如果之后不再亮，说明进不了待机呼吸 —— 看 app_init 有没有跑完</td>
+  <td>那是在自检（逐颗扫一遍；200 颗约 5 秒）。如果之后不再亮，说明进不了待机呼吸 —— 看 app_init 有没有跑完<br>
+      若 <code class="inl">WS2812_PROBE3_ENABLE=1</code>，则停在「只点三颗」的台架模式，本来就不会进待机呼吸</td>
 </tr>
 <tr>
   <td><strong>颜色不对</strong>（该白的是红）</td>
@@ -906,7 +1215,7 @@ Successfully created ESP32-S3 image.
   <td><strong>灯闪烁 / 呼吸不顺</strong></td>
   <td>—</td>
   <td>① 时序不准：核对四个 NS 值是不是 50 的整数倍<br>
-      ② 供电不足：41 颗拉满 2.46A，18650 直供容易掉压</td>
+      ② 供电不足：200 颗全白满亮要 12A；亮度上限已压到 <strong>35</strong>（≈1.6A），别再往上调</td>
 </tr>
 </tbody>
 </table>

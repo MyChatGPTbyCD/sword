@@ -34,8 +34,11 @@
 #include "bsp_config.h"
 #include "bsp_log.h"
 #include "bsp_mpu6050.h"
+#include "bsp_storage.h"
 #include "bsp_time.h"
 #include "bsp_ws2812.h"
+
+#include <math.h>
 
 static const char *TAG = "sword";
 
@@ -57,6 +60,28 @@ static void indicate_fault(void)
   bsp_ws2812_fill(255, 0, 0);
   (void)bsp_ws2812_commit();
 }
+
+#if (IMU_CALIB_LED_HINT)
+/* 标定期间的灯语 —— 不看串口也知道现在什么状态 */
+static void led_hint(uint8_t r, uint8_t g, uint8_t b)
+{
+  bsp_ws2812_fill(r, g, b);
+  (void)bsp_ws2812_commit();
+}
+
+static void led_hint_blink(uint8_t r, uint8_t g, uint8_t b, uint8_t times)
+{
+  uint8_t i;
+
+  for (i = 0; i < times; i++)
+  {
+    led_hint(r, g, b);
+    bsp_time_delay_ms(150);
+    led_hint(0, 0, 0);
+    bsp_time_delay_ms(150);
+  }
+}
+#endif
 
 /* 一个动作触发了：出光效 + 出音效 */
 static void on_gesture(const gest_event_t *ev, uint32_t now_ms)
@@ -101,20 +126,136 @@ void app_init(void)
 
   BSP_LOGI(TAG, "======== 青莲剑宗·光剑 / ESP32-S3 ========");
 
+  /* 0) 存储最先起来 —— 后面 IMU 要从里面读陀螺零偏和剑身轴向 */
+  {
+    uint8_t            storage_rc;
+    bsp_storage_info_t si;
+
+    storage_rc = bsp_storage_init();
+
+    if (storage_rc == BSP_STORAGE_ERR)
+    {
+      BSP_LOGE(TAG, "storage: NVS unavailable -- calibration will NOT persist");
+    }
+    else
+    {
+      bsp_storage_get_info(&si);
+      BSP_LOGI(TAG, "storage: kv %u/%u KB, assets %s %u/%u KB",
+               (unsigned)(si.kv_used_bytes / 1024u),
+               (unsigned)(si.kv_total_bytes / 1024u),
+               (si.asset_ready != 0u) ? "ready" : "NOT-AVAILABLE",
+               (unsigned)(si.asset_used_bytes / 1024u),
+               (unsigned)(si.asset_total_bytes / 1024u));
+    }
+  }
+
   /* 1) 灯带先起来，并且逐颗自检一遍 */
   bsp_ws2812_init();
+
+#if WS2812_PROBE3_ENABLE
+  /* 台架测试模式：只点三颗（首/中/尾），然后停在这里，后面什么都不跑 ——
+   * 不读 IMU、不标定、不跑灯效。测完把 WS2812_PROBE3_ENABLE 改回 0 重新烧。 */
+  bsp_ws2812_probe_three();
+  BSP_LOGI(TAG, "PROBE3 mode: only first / middle / last LED are lit; "
+                "IMU, calibration and light effects are skipped.");
+  for (;;)
+  {
+    bsp_time_delay_ms(1000);
+  }
+#elif WS2812_PROBE_FLOW_ENABLE
+  /* 台架测试模式：流水灯自检 —— 光点带尾迹跑完整条灯带，每圈换色（红→绿→蓝）。
+   * 同样停在原地，不读 IMU、不标定、不跑灯效。 */
+  {
+    uint32_t step = 0;
+
+    BSP_LOGI(TAG, "PROBE FLOW mode: flowing-light self-test on %u LEDs "
+                  "(tail %u, %u ms/step, red->green->blue)",
+             (unsigned)WS2812_LED_NUM,
+             (unsigned)WS2812_PROBE_FLOW_TAIL,
+             (unsigned)WS2812_PROBE_FLOW_STEP_MS);
+
+    for (;;)
+    {
+      (void)bsp_ws2812_probe_flow_step(step);
+      step++;
+      bsp_time_delay_ms(WS2812_PROBE_FLOW_STEP_MS);
+    }
+  }
+#else
   bsp_ws2812_selftest();
+#endif
 
   /* 2) 音频（当前是空实现，只打日志）*/
   bsp_audio_init();
 
-  /* 3) 传感器：探活 + 配量程 + 静止标定陀螺零偏（这 1 秒别动板子）*/
+  /* 3) 传感器：探活 + 配量程 + 静止标定陀螺零偏。
+   *    标定内部会做「动没动」检测并自动重试，所以这里只报结果。
+   *
+   *    灯语（不看串口也能判断状态）：
+   *      红常亮   = 正在标定，别动
+   *      绿       = 标定成功
+   *      黄       = 没测成，用了上次存的值
+   *      红闪 3 次 = 彻底失败（零偏置 0） */
   g_mpu_init_rc = bsp_mpu6050_init();
   if (g_mpu_init_rc == 0u)
   {
-    BSP_LOGW(TAG, "keep the board STILL for %d ms, calibrating gyro ...",
-             IMU_CALIB_MS);
-    bsp_mpu6050_calibrate(IMU_CALIB_MS);
+    uint8_t calib;
+
+#if (IMU_FACTORY_CALIB_SKIP_BOOT)
+    /* ---- 商品模式：已经出厂标定过，玩家零操作 ---- */
+    if (bsp_mpu6050_calibration_complete() != 0u)
+    {
+      (void)bsp_mpu6050_bias_load();          /* 轴向在 init 里已经加载 */
+      g_mpu_calib_result = BSP_MPU_CALIB_STORED;
+
+      BSP_LOGI(TAG, "factory calibration OK -- boot calibration skipped "
+                    "(the player does nothing)");
+
+#if (IMU_CALIB_LED_HINT)
+      led_hint(0, 255, 0);                    /* 绿 = 可直接用 */
+      bsp_time_delay_ms(150);
+#endif
+    }
+    else
+#endif
+    {
+      /* ---- 没标定过：走标定流程（工厂产线 / 开发板首次上电）---- */
+#if (IMU_CALIB_LED_HINT)
+      led_hint(255, 0, 0);            /* 红 = 标定中 */
+#endif
+
+      calib = bsp_mpu6050_calibrate(IMU_CALIB_MS);
+
+      switch (calib)
+      {
+        case BSP_MPU_CALIB_FRESH:
+          BSP_LOGI(TAG, "gyro bias: FRESH  (measured this boot, %u attempt(s))",
+                   (unsigned)g_mpu_calib_attempts);
+#if (IMU_CALIB_LED_HINT)
+          led_hint(0, 255, 0);        /* 绿 = 成功 */
+          bsp_time_delay_ms(400);
+#endif
+          break;
+
+        case BSP_MPU_CALIB_STORED:
+          /* 大概率是上电时板子没放稳 —— 不影响使用，但精度会差一点 */
+          BSP_LOGW(TAG, "gyro bias: STORED (could not measure, using saved value "
+                        "from a previous boot) -- put the sword down and reboot "
+                        "if gestures look odd");
+#if (IMU_CALIB_LED_HINT)
+          led_hint(255, 180, 0);      /* 黄 = 用的旧值 */
+          bsp_time_delay_ms(400);
+#endif
+          break;
+
+        default:
+          BSP_LOGE(TAG, "gyro bias: NONE   (no measurement, no saved value)");
+#if (IMU_CALIB_LED_HINT)
+          led_hint_blink(255, 0, 0, 3);   /* 红闪 = 彻底失败 */
+#endif
+          break;
+      }
+    }
   }
   else
   {
@@ -126,6 +267,37 @@ void app_init(void)
   /* 4) 算法层就绪 */
   app_imu_init();
   app_event_init();
+
+  /* 如果 NVS 里存过实测的剑身轴向，覆盖掉编译期常数。
+   * 放在 app_imu_init() 之后改 g_imu.Lhat —— 那边会先用 SWORD_AXIS_* 归一化一次，
+   * 这里再改，就不用动 app_imu.c（它要保持和 ARM 版逐字节一致）。 */
+  if (bsp_sword_axis_valid)
+  {
+    float d;
+    float deg;
+
+    g_imu.Lhat[0] = bsp_sword_axis[0];
+    g_imu.Lhat[1] = bsp_sword_axis[1];
+    g_imu.Lhat[2] = bsp_sword_axis[2];
+
+    /* 报一下和编译期常数的夹角 —— 这个角度就是你 IMU 焊歪了多少度 */
+    d = SWORD_AXIS_X * bsp_sword_axis[0]
+      + SWORD_AXIS_Y * bsp_sword_axis[1]
+      + SWORD_AXIS_Z * bsp_sword_axis[2];
+    if (d > 1.0f)  { d = 1.0f; }
+    if (d < -1.0f) { d = -1.0f; }
+    deg = acosf(d) * 57.29578f;
+
+    BSP_LOGI(TAG, "sword axis: MEASURED (%.3f, %.3f, %.3f), "
+                  "mounting error %.1f deg",
+             bsp_sword_axis[0], bsp_sword_axis[1], bsp_sword_axis[2], deg);
+  }
+  else
+  {
+    BSP_LOGI(TAG, "sword axis: compile-time (%.1f, %.1f, %.1f) -- "
+                  "hang the sword vertically during calibration to measure it",
+             SWORD_AXIS_X, SWORD_AXIS_Y, SWORD_AXIS_Z);
+  }
 
   now = bsp_time_ms();
   app_gesture_init(now);        /* 内部会把 0.8s 防误触静默期算进去 */

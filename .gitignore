@@ -44,3 +44,7 @@ sdkconfig.esp32-s3-devkitc-1
 
 # 合并好的可烧写固件要入库（抵消上面的 *.bin）
 !ESP32_S3/bin/*.bin
+
+# ---- PCB 工程（还没弄好，暂不入库）----
+PCB/
+PCB_v2/

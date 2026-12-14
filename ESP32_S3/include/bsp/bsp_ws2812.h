@@ -53,6 +53,14 @@ uint8_t bsp_ws2812_is_busy(void);
 /* 上电自检：逐颗点亮一遍，肉眼确认有没有虚焊/接反（会阻塞）*/
 void bsp_ws2812_selftest(void);
 
+/* 台架探灯：只点亮 **首(红) / 中(绿) / 尾(蓝)** 三颗，其余全灭，同步发送一帧。
+ * 用来测灯带通不通、颗数对不对、数据方向对不对（见 bsp_config.h 的 WS2812_PROBE3_*）。*/
+void bsp_ws2812_probe_three(void);
+
+/* 台架流水灯：step 每次 +1 光点前进一格（带尾迹），每圈换一个颜色（红→绿→蓝）。
+ * 返回 1 = 这一帧发出去了。只在 WS2812_PROBE_FLOW_ENABLE=1 的测试固件里用。 */
+uint8_t bsp_ws2812_probe_flow_step(uint32_t step);
+
 /* 发送超时/失败次数。正常运行应恒为 0 */
 extern uint16_t g_ws2812_timeout_recover;
 

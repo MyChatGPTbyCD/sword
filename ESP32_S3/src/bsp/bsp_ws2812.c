@@ -136,23 +136,30 @@ static void ws2812_scatter(void)
   }
 }
 
-/* 按 GRB 顺序打包成字节流 */
-static void ws2812_pack(void)
+/* 按 GRB 顺序打包成字节流。cap 是这一帧的亮度上限（0..255）。
+ * 正常渲染走 ws2812_pack() = WS2812_MAX_BRIGHTNESS；
+ * 台架流水灯只亮几颗，可以单独用更高的 cap（见 ws2812_probe_flow_step）。 */
+static void ws2812_pack_cap(uint8_t cap)
 {
   uint16_t i;
   uint8_t *w = s_tx;
 
   for (i = 0; i < WS2812_LED_NUM; i++)
   {
-    /* 全局亮度限幅（这一步是唯一压电流的地方）*/
-    uint8_t g = (uint8_t)(((uint16_t)s_led_rgb[i][1] * WS2812_MAX_BRIGHTNESS) / 255u);
-    uint8_t r = (uint8_t)(((uint16_t)s_led_rgb[i][0] * WS2812_MAX_BRIGHTNESS) / 255u);
-    uint8_t b = (uint8_t)(((uint16_t)s_led_rgb[i][2] * WS2812_MAX_BRIGHTNESS) / 255u);
+    /* 亮度限幅（这一步是唯一压电流的地方）*/
+    uint8_t g = (uint8_t)(((uint16_t)s_led_rgb[i][1] * cap) / 255u);
+    uint8_t r = (uint8_t)(((uint16_t)s_led_rgb[i][0] * cap) / 255u);
+    uint8_t b = (uint8_t)(((uint16_t)s_led_rgb[i][2] * cap) / 255u);
 
     *w++ = g;     /* WS2812B 是 GRB，不是 RGB */
     *w++ = r;
     *w++ = b;
   }
+}
+
+static void ws2812_pack(void)
+{
+  ws2812_pack_cap(WS2812_MAX_BRIGHTNESS);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -281,7 +288,9 @@ uint8_t bsp_ws2812_is_busy(void)
   return 0u;
 }
 
-uint8_t bsp_ws2812_commit(void)
+/* 把 s_tx 里已经打包好的字节流交给 RMT 发出去（同步等完成 + 帧尾复位）。
+ * 从 commit() 里拆出来，是为了让探灯模式能绕开「位置→物理灯」的散射。 */
+static uint8_t ws2812_tx(void)
 {
   rmt_transmit_config_t tx_cfg;
 
@@ -289,9 +298,6 @@ uint8_t bsp_ws2812_commit(void)
   {
     return 0u;
   }
-
-  ws2812_scatter();
-  ws2812_pack();
 
   tx_cfg = (rmt_transmit_config_t){
     .loop_count = 0,
@@ -315,6 +321,93 @@ uint8_t bsp_ws2812_commit(void)
   bsp_time_delay_us(WS2812_RESET_US);
 
   return 1u;
+}
+
+uint8_t bsp_ws2812_commit(void)
+{
+  if ((s_chan == NULL) || (s_enc == NULL))
+  {
+    return 0u;
+  }
+
+  ws2812_scatter();
+  ws2812_pack();
+
+  return ws2812_tx();
+}
+
+/* 台架探灯模式：首=红 / 中=绿 / 尾=蓝，其余全灭。
+ * 不走 scatter —— 那套是「剑身位置 → 物理灯珠」的映射，探灯就是要直接点物理下标。 */
+void bsp_ws2812_probe_three(void)
+{
+  uint16_t last = (WS2812_LED_NUM > 0) ? (uint16_t)(WS2812_LED_NUM - 1) : 0u;
+  uint16_t mid  = (uint16_t)(last / 2u);
+
+  ws2812_clear_leds();
+
+  if (last == 0u)
+  {
+    s_led_rgb[0][0] = 255;          /* 只有一颗：红 */
+  }
+  else
+  {
+    s_led_rgb[0][0]    = 255;       /* 首：红 */
+    s_led_rgb[last][2] = 255;       /* 尾：蓝 */
+    if ((mid != 0u) && (mid != last))
+    {
+      s_led_rgb[mid][1] = 255;      /* 中：绿 */
+    }
+  }
+
+  ws2812_pack();                    /* 亮度上限在这一步统一压下去 */
+
+  if (ws2812_tx() == 0u)
+  {
+    ESP_LOGE(TAG, "probe3: transmit failed");
+    return;
+  }
+
+  ESP_LOGI(TAG, "probe3: LED0=RED, LED%u=GREEN, LED%u=BLUE, others off "
+                "(total %u, brightness cap %u)",
+           (unsigned)mid, (unsigned)last, (unsigned)WS2812_LED_NUM,
+           (unsigned)WS2812_MAX_BRIGHTNESS);
+}
+
+/* 流水灯自检：一个带尾迹的光点在 LED 0..N-1 上走，每跑完一圈换一个颜色
+ * （红→绿→蓝，三圈把每颗灯的 R/G/B 三个通道都点亮一次）。
+ * step 由调用方每次 +1，函数自己取模，加到多大都行。
+ * 返回 1 = 这一帧发出去了。 */
+uint8_t bsp_ws2812_probe_flow_step(uint32_t step)
+{
+  uint16_t head;
+  uint16_t k;
+  uint8_t  cr, cg, cb;
+
+  head = (uint16_t)(step % (uint32_t)WS2812_LED_NUM);
+
+  switch ((step / (uint32_t)WS2812_LED_NUM) % 3u)
+  {
+    case 0u:  cr = 255; cg = 0;   cb = 0;   break;      /* 红 */
+    case 1u:  cr = 0;   cg = 255; cb = 0;   break;      /* 绿 */
+    default:  cr = 0;   cg = 0;   cb = 255; break;      /* 蓝 */
+  }
+
+  ws2812_clear_leds();
+
+  for (k = 0; k < (uint16_t)WS2812_PROBE_FLOW_TAIL; k++)
+  {
+    uint16_t idx = (uint16_t)((head + (uint16_t)WS2812_LED_NUM - k) %
+                              (uint16_t)WS2812_LED_NUM);
+    uint8_t  v   = (uint8_t)(255u >> k);               /* 尾迹越往后越暗 */
+
+    s_led_rgb[idx][0] = (uint8_t)(((uint16_t)cr * v) / 255u);
+    s_led_rgb[idx][1] = (uint8_t)(((uint16_t)cg * v) / 255u);
+    s_led_rgb[idx][2] = (uint8_t)(((uint16_t)cb * v) / 255u);
+  }
+
+  ws2812_pack_cap(WS2812_PROBE_FLOW_BRIGHTNESS);
+
+  return ws2812_tx();
 }
 
 void bsp_ws2812_selftest(void)
