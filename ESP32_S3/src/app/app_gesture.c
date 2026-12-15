@@ -5,7 +5,7 @@
   *
   *  三招的物理本质（这就是为什么它们几乎不会互相抢）：
   *
-  *    刺：不转，纯沿剑身向前送    -> 动态加速度沿 L̂ 爆一下
+ *    刺：不转，纯沿剑身向前送    -> 动态加速度沿 blade 爆一下
   *    云：剑身在水平面内移动      -> 剑尖线速度的**水平**分量占主导
   *    撩：剑尖向上走              -> 剑尖线速度的**竖直向上**分量占主导
   *
@@ -103,14 +103,14 @@ void app_gesture_update(uint32_t now_ms)
   if ((fabsf(g_imu.tilt) < THRUST_LEVEL_TOL) &&
       (g_imu.omega_perp_mag < THRUST_STEADY_DPS))
   {
-    g_gest_feat_thrust = fabsf(g_imu.acc_dyn_along_L) / THRUST_ACC_TH_G;
+    g_gest_feat_thrust = fabsf(g_imu.acc_dyn_along_blade) / THRUST_ACC_TH_G;
 
     if (g_gest_feat_thrust >= 1.0f)
     {
       g_gest_hit_thrust = 1;
       best = g_gest_feat_thrust;
       cand = GEST_THRUST;
-      dir  = (g_imu.acc_dyn_along_L >= 0.0f) ? 1 : -1;
+      dir  = (g_imu.acc_dyn_along_blade >= 0.0f) ? 1 : -1;
     }
   }
 

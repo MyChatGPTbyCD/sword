@@ -269,16 +269,16 @@ void app_init(void)
   app_event_init();
 
   /* 如果 NVS 里存过实测的剑身轴向，覆盖掉编译期常数。
-   * 放在 app_imu_init() 之后改 g_imu.Lhat —— 那边会先用 SWORD_AXIS_* 归一化一次，
-   * 这里再改，就不用动 app_imu.c（它要保持和 ARM 版逐字节一致）。 */
+   * 放在 app_imu_init() 之后改 g_imu.blade —— 那边会先用 SWORD_AXIS_* 归一化一次，
+   * 这里再改，不用再动 app_imu 的默认值逻辑。 */
   if (bsp_sword_axis_valid)
   {
     float d;
     float deg;
 
-    g_imu.Lhat[0] = bsp_sword_axis[0];
-    g_imu.Lhat[1] = bsp_sword_axis[1];
-    g_imu.Lhat[2] = bsp_sword_axis[2];
+    g_imu.blade[0] = bsp_sword_axis[0];
+    g_imu.blade[1] = bsp_sword_axis[1];
+    g_imu.blade[2] = bsp_sword_axis[2];
 
     /* 报一下和编译期常数的夹角 —— 这个角度就是你 IMU 焊歪了多少度 */
     d = SWORD_AXIS_X * bsp_sword_axis[0]

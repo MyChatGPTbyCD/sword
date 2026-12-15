@@ -152,7 +152,8 @@
 
 <h3>它从哪来的</h3>
 <p>这是 STM32F103 版本的移植。STM32 版已经在你板子上跑通了，缺点是<strong>阈值不准</strong>。
-这版保留全部算法（逐字节相同），换掉了底层驱动，并且补了两件 F103 做不到的事：</p>
+这版最初从 STM32 版移植；2026-12-15 起 ESP32-S3 是唯一主线，`app_imu.c` / `app_gesture.c`
+已按新的 `blade`/`up` 符号约定独立演进。换掉了底层驱动，并且补了两件 F103 做不到的事：</p>
 <ul class="tight">
 <li>代码可以<strong>在本机直接编译</strong>，不需要 Keil（ESP32-S3 是 Xtensa 内核，Keil 编不了）</li>
 <li>有<strong>串口日志</strong>，中间量全部打得出来 —— 这是解决阈值问题的前提</li>
@@ -161,11 +162,15 @@
 <h3>和 ARM 版的关系</h3>
 <table>
 <tr><th>层</th><th>和 ARM 版的关系</th><th>证据</th></tr>
-<tr><td><code class="inl">app/</code> 算法</td><td>同一个文件，一个字节没改</td><td>SHA256 逐字节相同</td></tr>
+<tr><td><code class="inl">app_imu.c</code> / <code class="inl">app_gesture.c</code></td><td>初始从 ARM 拷贝；2026-12-15 符号/命名重构时独立修改</td><td>已不再与 ARM 相同</td></tr>
+<tr><td><code class="inl">app_light.c</code> / <code class="inl">app_event.c</code></td><td>目前仍与 ARM 相同</td><td>SHA256 逐字节相同</td></tr>
 <tr><td><code class="inl">app/app_sword.c</code></td><td>针对 RTOS 重写（原来是一个 <code class="inl">while(1)</code> 里轮询）</td><td>—</td></tr>
 <tr><td><code class="inl">bsp/</code> 驱动</td><td>全部重写（HAL → ESP-IDF）</td><td>—</td></tr>
 <tr><td><code class="inl">main.c</code></td><td><code class="inl">main()</code> → <code class="inl">app_main()</code>，多两个 FreeRTOS 任务</td><td>—</td></tr>
 </table>
+
+<p><strong>2026-12-15 起：ESP32-S3 是唯一主线，ARM 版仅借鉴参考。</strong>
+“逐字节相同”不再是必须保持的同步约束；ESP32 侧可按需要独立修改。</p>
 
 <!-- ============================================================ -->
 <h2 id="layers">2 · 三层架构</h2>
@@ -261,10 +266,10 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
     │   └── bsp_audio.c          <span class="cm">音效（现在是空的，只打日志）</span>
     │
     └── <span class="dir">app/</span>                   <span class="cm">业务层：纯 C，可原样搬到任何平台</span>
-        ├── app_imu.c            <span class="cm">姿态解算（= ARM 版）</span>
-        ├── app_gesture.c        <span class="cm">三招判定（= ARM 版）</span>
-        ├── app_light.c          <span class="cm">灯效渲染（= ARM 版）</span>
-        ├── app_event.c          <span class="cm">事件环形缓冲（= ARM 版）</span>
+        ├── app_imu.c            <span class="cm">姿态解算（2026-12-15 独立重构：blade/up）</span>
+        ├── app_gesture.c        <span class="cm">三招判定（2026-12-15 跟随符号重构修改）</span>
+        ├── app_light.c          <span class="cm">灯效渲染（目前仍 = ARM 版）</span>
+        ├── app_event.c          <span class="cm">事件环形缓冲（目前仍 = ARM 版）</span>
         └── app_sword.c          <span class="cm">顶层编排（为 RTOS 重写）</span>
 </div>
 
@@ -285,12 +290,12 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
        ├─ app_imu_update()        <span class="c">[app_imu.c]</span>
        │    ├─ bsp_mpu6050_read() <span class="c">[bsp_mpu6050.c] I2C 400kHz 一次读 14 字节</span>
        │    ├─ 扣陀螺零偏         <span class="c">加速度一个零偏都不扣 ← SWD-0016</span>
-       │    ├─ 重力低通 grav      <span class="c">α=1/32，τ≈160ms</span>
-       │    ├─ 单位化 ghat / up
+       │    ├─ 加速度低通 acc_lpf    <span class="c">α=1/32，τ≈160ms；静止时指向天</span>
+       │    ├─ 单位化 up             <span class="c">真实向上</span>
        │    ├─ ω∥ / ω⊥           <span class="c">角速度按重力方向分解</span>
-       │    ├─ acc_dyn           <span class="c">当前加速度 − 重力基准</span>
-       │    ├─ tilt = L̂·ĝ       <span class="c">+1 剑尖朝下, −1 朝上, 0 水平</span>
-       │    └─ tipv ∝ ω×L̂       <span class="c">剑尖线速度方向（不积分，只要方向）</span>
+       │    ├─ acc_dyn           <span class="c">当前加速度 − acc_lpf</span>
+       │    ├─ tilt = -dot(blade, up) <span class="c">+1 剑尖朝下, −1 朝上, 0 水平</span>
+       │    └─ tipv = ω × blade      <span class="c">剑尖线速度 ÷ 剑长（单位 dps，不积分）</span>
        │
        └─ app_gesture_update(now) <span class="c">[app_gesture.c]</span>
             ├─ 静默期检查        上电 800ms 内不判
@@ -335,7 +340,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-plat">平台层</span>
     <span class="path mono">src/main.c</span>
-    <span class="lines">约 100 行</span>
+    <span class="lines">122 行</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>整个程序唯一的入口。<code class="inl">app_main()</code> 调一次 <code class="inl">app_init()</code>，
@@ -373,7 +378,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_time.c</span>
-    <span class="lines">49 行</span>
+    <span class="lines">54 行</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>时间基准。薄薄一层，但是整个工程的时间地基。</p>
@@ -395,7 +400,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_ws2812.c</span>
-    <span class="lines">约 330 行 · 全工程最复杂</span>
+    <span class="lines">432 行 · 全工程最复杂</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>把「剑身上的一个位置该是什么颜色」变成 RMT 硬件能吐出的波形。
@@ -449,7 +454,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_mpu6050.c</span>
-    <span class="lines">625 行</span>
+    <span class="lines">822 行</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>把 MPU6050 的 14 字节原始数据搬出来，外加标定陀螺零偏。
@@ -515,36 +520,36 @@ NVS 也没有      → <strong>置 0（等于不扣零偏）</strong>，绝不�
     <p>宁可不准也不要错 —— 一个错误的偏移会让三招<strong>系统性地</strong>全错，
     而零偏为 0 只是精度差一点（判定门限是 150~300 dps，几个 dps 的误差是噪声）。</p>
 
-    <h4 id="axis">加速度真正需要校准的东西：剑身轴向 L̂</h4>
+    <h4 id="axis">加速度真正需要校准的东西：剑身轴向 blade</h4>
     <div class="note">
     <strong>加速度零偏不用校准，这一点是能证明的：</strong><br>
-    <code class="inl">acc_dyn = acc − grav</code> 是差值，零偏在两边同时出现，<strong>精确抵消</strong>
+    <code class="inl">acc_dyn = acc − acc_lpf</code> 是差值，零偏在两边同时出现，<strong>精确抵消</strong>
     （仿真实测：带 40 mg 零偏与不带，峰值差 <code class="inl">0.000e+00</code>）；<br>
-    <code class="inl">tilt</code> 用归一化的 <code class="inl">ĝ</code>，40 mg 零偏只造成
+    <code class="inl">tilt</code> 用归一化的 <code class="inl">up</code>，40 mg 零偏只造成
     <code class="inl">0.0008</code> 的误差（≈0.05°）。
     </div>
     <p>但 <code class="inl">SWORD_AXIS_*</code> 是编译期写死的 <code class="inl">(0,1,0)</code>，
     而 IMU 是手工焊在板上的，对位误差轻松 5~10°。<strong>这个才是大头：</strong></p>
     <table>
-    <tr><th>L̂ 偏角</th><th>tilt 误差</th><th>刺的投影损失</th><th>占 0.50 门限</th></tr>
+    <tr><th>blade 偏角</th><th>tilt 误差</th><th>刺的投影损失</th><th>占 0.50 门限</th></tr>
     <tr><td>0°</td><td class="mono">0.000</td><td class="mono">0.000 g</td><td>—</td></tr>
     <tr><td>5°</td><td class="mono">0.087</td><td class="mono">0.008 g</td><td>17%</td></tr>
     <tr><td><strong>10°</strong></td><td class="mono"><strong>0.174</strong></td><td class="mono">0.030 g</td><td><strong>34%</strong></td></tr>
     <tr><td>20°</td><td class="mono">0.342</td><td class="mono">0.121 g</td><td>68%</td></tr>
     </table>
-    <p><strong>对照：</strong>同样 0.0008 的 tilt 误差，40 mg 零偏只需要 L̂ 歪
+    <p><strong>对照：</strong>同样 0.0008 的 tilt 误差，40 mg 零偏只需要 blade 歪
     <strong>0.1°</strong> 就能造成 —— 也就是说轴向误差比零偏敏感约 <strong>100 倍</strong>。</p>
 
     <h4>怎么自动测（必须竖直，平放做不到）</h4>
     <div class="warn">
     <strong>为什么平放不行（不是固件问题，是信息量问题）：</strong><br>
-    L̂ 是三维单位向量 = <strong>2 个自由度</strong>，而每种姿态只给<strong>一条</strong>方程
-    <code class="inl">L̂·ĝ = cos(夹角)</code>。<br>
+    blade 是三维单位向量 = <strong>2 个自由度</strong>，而每种姿态只给<strong>一条</strong>方程
+    <code class="inl">dot(blade, up) = cos(夹角)</code>。<br>
     平放时剑身⊥重力（90°）→ 只有 1 条方程 → 还剩 1 个自由度。<br>
     <strong>而且换朝向再平放拿不到新方程</strong> —— 绕竖直轴转动时，重力在传感器坐标系里完全不变
     （仿真实测 8 个朝向，读数全是 <code class="inl">[0,0,-1]</code>）。<br>
     被消掉的那个自由度是<strong>偏航</strong>：传感器相对剑身转了多少度，平放永远测不出来。<br>
-    竖直姿态（0°）时 <code class="inl">L̂ = ±ĝ</code>，两个自由度一次确定。
+    竖直姿态（0°）时 <code class="inl">blade = ±up</code>，两个自由度一次确定。
     </div>
     <p><strong>要求只是「剑身垂直且静止」，不一定非要绳子：</strong></p>
     <table>
@@ -554,16 +559,16 @@ NVS 也没有      → <strong>置 0（等于不扣零偏）</strong>，绝不�
     <tr><td>剑尖抵桌面，手扶剑柄</td><td>可以，手抖会触发重试</td></tr>
     <tr><td>平放</td><td>❌ 物理上做不到</td></tr>
     </table>
-    <p>竖直静止后，重力方向就等于剑身轴向。读一次窗口内的平均加速度向量，
-    归一化就是 L̂。</p>
+    <p>竖直（剑尖朝下）静止后，窗口内平均加速度向量指向天；归一化得到 <code class="inl">up</code>，
+    取反就是剑身 <code class="inl">blade</code>（柄→尖）。</p>
     <pre>过程：
   1. 挂好剑，等它不摆了
   2. 上电 -> 红灯（标定中）-> 绿（成功）
-  3. 这一轮标定的同时，自动把 L̂ 测出来存进 NVS
+  3. 这一轮标定的同时，自动把 blade 测出来存进 NVS
 
-日志会告诉你焊歪了多少度：
-  mpu6050: sword axis MEASURED: (0.0087, 0.9999, -0.0125)  [dot=0.999]
-  sword:   sword axis: MEASURED (0.009, 1.000, -0.013), mounting error 1.0 deg</pre>
+日志会告诉你焊歪了多少度（2026-12-15 重标示例）：
+  mpu6050: sword axis MEASURED: (0.0064, 0.9996, -0.0277)  [dot=1.000]
+  sword:   sword axis: MEASURED (0.006, 1.000, -0.028), mounting error 1.6 deg</pre>
     <p>测得的值每次上电自动加载并使用，编译期常数只当兜底。
     想回到编译期常数：调 <code class="inl">bsp_mpu6050_axis_erase()</code>。</p>
     <div class="tip">
@@ -598,7 +603,7 @@ NVS 也没有      → <strong>置 0（等于不扣零偏）</strong>，绝不�
     X、Z 两轴 —— 挂起来时最需要测准的那两轴反而最不安分。平放桌面则三轴全静。
     </div>
     <p>如果想强制使用"挂起来"这套流程，打开 <code class="inl">IMU_CALIB_REQUIRE_VERTICAL</code>，
-    剑不是竖着（<code class="inl">|L̂·ĝ| &lt; 0.90</code>）就判失败重测。这是<strong>流程保险，不是提精度</strong>，默认关闭。</p>
+    剑不是竖着（<code class="inl">|dot(blade, up)| &lt; 0.90</code>）就判失败重测。这是<strong>流程保险，不是提精度</strong>，默认关闭。</p>
 
     <h4>商品模式：玩家开机零操作</h4>
     <div class="note">
@@ -608,7 +613,7 @@ NVS 也没有      → <strong>置 0（等于不扣零偏）</strong>，绝不�
     </div>
     <table>
     <tr><th>校准项</th><th>本质</th><th>谁做</th><th>频率</th></tr>
-    <tr><td><strong>剑身轴向 L̂</strong></td><td><strong>机械安装量</strong>，焊上去就固定</td><td><strong>工厂产线</strong></td><td>每台一次，永久</td></tr>
+    <tr><td><strong>剑身轴向 blade</strong></td><td><strong>机械安装量</strong>，焊上去就固定</td><td><strong>工厂产线</strong></td><td>每台一次，永久</td></tr>
     <tr><td><strong>陀螺零偏</strong></td><td>电学量，随温度漂</td><td>工厂一次 + <strong>运行时自动跟踪</strong></td><td>持续微调</td></tr>
     </table>
     <p><strong>开机流程：</strong>已标定的机器绿灯 150ms → 直接待机，<strong>玩家零操作</strong>；
@@ -654,7 +659,7 @@ ACCEL_CONFIG= 0x10   <span class="c">// ±8g        -> 4096 LSB/g</span></pre>
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_audio.c</span>
-    <span class="lines">40 行 · 空实现</span>
+    <span class="lines">45 行 · 空实现</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>现在什么都不干，只打一行 <code class="inl">play track N</code> 日志。</p>
@@ -678,7 +683,7 @@ ACCEL_CONFIG= 0x10   <span class="c">// ±8g        -> 4096 LSB/g</span></pre>
   <div class="fc-head">
     <span class="badge b-bsp">BSP</span>
     <span class="path mono">src/bsp/bsp_storage.c</span>
-    <span class="lines">约 500 行 · 非易失存储</span>
+    <span class="lines">574 行 · 非易失存储</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>ESP32-S3 没有片内 EEPROM，16MB 片外 Flash 要当 EEPROM 用。
@@ -767,8 +772,8 @@ storage   data  spiffs  0x310000   12.94 MB  字库 / 动画 / 动作库</pre>
 <h3 id="app">APP 业务层（5 个 .c + 5 个 .h）</h3>
 
 <div class="note">
-<strong>前 4 个文件是直接从 <code class="inl">ARM\Sword\Core\</code> 拷过来的，SHA256 逐字节相同。</strong>
-本手册只解释它们在干嘛，<strong>不建议改</strong> —— 要改算法，请连 ARM 版一起改，否则两边行为会分叉。
+<strong>前 4 个文件初始是从 <code class="inl">ARM\Sword\Core\</code> 拷过来的（当时 SHA256 逐字节相同）。</strong>
+2026-12-15 起 ESP32-S3 是唯一主线，可按 ESP32 需要独立修改；改完更新技术文稿和共享共识。
 </div>
 
 <!-- app_imu -->
@@ -776,7 +781,7 @@ storage   data  spiffs  0x310000   12.94 MB  字库 / 动画 / 动作库</pre>
   <div class="fc-head">
     <span class="badge b-app">APP</span>
     <span class="path mono">src/app/app_imu.c</span>
-    <span class="lines">177 行 · = ARM 版</span>
+    <span class="lines">186 行 · 2026-12-15 独立重构</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>姿态解算。<strong>拿重力当绝对参考系</strong>，把陀螺仪和加速度拆成三份互相正交的方向，
@@ -791,21 +796,21 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
     <table>
     <tr><th>函数</th><th>作用</th></tr>
     <tr><td class="mono">vec_dot() / vec_norm()</td><td><span class="badge b-app">内部</span> 三维点积、模长</td></tr>
-    <tr><td class="mono">app_imu_init()</td><td>清空 <code class="inl">g_imu</code>，把 <code class="inl">SWORD_AXIS_*</code> 归一化成 <code class="inl">L̂</code></td></tr>
+    <tr><td class="mono">app_imu_init()</td><td>清空 <code class="inl">g_imu</code>，把 <code class="inl">SWORD_AXIS_*</code> 归一化成 <code class="inl">blade</code></td></tr>
     <tr><td class="mono">app_imu_update()</td><td><strong>核心。</strong>读一次传感器，重算 <code class="inl">g_imu</code> 里全部 40 多个字段</td></tr>
     </table>
 
     <h4>app_imu_update() 内部五步</h4>
     <ol>
       <li><strong>原始 → 物理量</strong>：陀螺扣零偏，加速度不扣</li>
-      <li><strong>重力低通</strong>：α = 1/32，τ ≈ 160ms。动作只有 50~150ms，所以挥剑瞬间不会把重力基准带跑。首帧直接播种 <code class="inl">grav = acc_g</code></li>
-      <li><strong>角速度分解</strong>：<code class="inl">ω∥ = (ω·ĝ)ĝ</code>，<code class="inl">ω⊥ = ω − ω∥</code></li>
-      <li><strong>动态加速度</strong>：<code class="inl">acc_dyn = acc_g − grav</code>，再投影到剑身方向得 <code class="inl">acc_dyn_along_L</code></li>
-      <li><strong>姿态 + 剑尖线速度</strong>：<code class="inl">tilt = L̂·ĝ</code>；<code class="inl">tipv ∝ ω × L̂</code>（不积分，只要方向），再拆竖直/水平分量</li>
+      <li><strong>加速度低通（重力参考）</strong>：α = 1/32，τ ≈ 160ms。动作只有 50~150ms，所以挥剑瞬间不会把重力参考带跑。首帧直接播种 <code class="inl">acc_lpf = acc_g</code></li>
+      <li><strong>角速度分解</strong>：<code class="inl">ω∥ = (ω·up)up</code>，<code class="inl">ω⊥ = ω − ω∥</code></li>
+      <li><strong>动态加速度</strong>：<code class="inl">acc_dyn = acc_g − acc_lpf</code>，再投影到剑身方向得 <code class="inl">acc_dyn_along_blade</code></li>
+       <li><strong>姿态 + 剑尖线速度</strong>：<code class="inl">tilt = -dot(blade, up)</code>；<code class="inl">tipv = ω × blade</code>（剑尖线速度 ÷ 剑长，单位 dps；不积分），再拆竖直/水平分量</li>
     </ol>
 
     <div class="tip">
-    <code class="inl">g_grav_seeded</code> 和 <code class="inl">gmag &lt; 0.20f</code> 两个保护：前者避免上电第一帧低通从 0 爬，
+    <code class="inl">s_acc_lpf_seeded</code> 和 <code class="inl">amag &lt; 0.20f</code> 两个保护：前者避免上电第一帧低通从 0 爬，
     后者在接近失重时保留上次姿态基准、本轮 <code class="inl">valid = 0</code> 不参与判定。
     </div>
   </div>
@@ -816,7 +821,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
   <div class="fc-head">
     <span class="badge b-app">APP</span>
     <span class="path mono">src/app/app_gesture.c</span>
-    <span class="lines">203 行 · = ARM 版</span>
+    <span class="lines">203 行 · 2026-12-15 独立修改</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>用 app_imu 算出来的三份正交特征判三招。<strong>不碰灯、不碰音效</strong>，
@@ -829,7 +834,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
       <td><strong>刺</strong></td><td>不转，纯沿剑身向前送</td>
       <td><code class="inl">|tilt| &lt; 0.50</code>（剑身近水平）<br>
           <code class="inl">&nbsp;&amp;&amp; ω⊥ &lt; 150</code>（排除挥砍撩）<br>
-          <code class="inl">&nbsp;&amp;&amp; |acc_dyn_along_L| ≥ 1.00g</code></td>
+          <code class="inl">&nbsp;&amp;&amp; |acc_dyn_along_blade| ≥ 1.00g</code></td>
       <td><code class="inl">feat_thrust = |a| / 1.00</code></td>
     </tr>
     <tr>
@@ -937,7 +942,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
   <div class="fc-head">
     <span class="badge b-app">APP</span>
     <span class="path mono">src/app/app_sword.c</span>
-    <span class="lines">234 行 · 为 RTOS 重写</span>
+    <span class="lines">358 行 · 为 RTOS 重写</span>
   </div>
   <div class="fc-body">
     <p><strong>干什么：</strong>顶层编排。上电初始化序列、两个步进函数、动作到光效音效的映射，全在这。</p>
@@ -1016,8 +1021,8 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_save</td><td>零偏写入 NVS（成功时自动）</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_load</td><td>从 NVS 读零偏，校验 magic</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_erase</td><td>清掉 NVS 里存的零偏</td></tr>
-<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_save</td><td>剑身轴向 L̂ 写入 NVS</td></tr>
-<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_load</td><td>从 NVS 读剑身轴向 L̂</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_save</td><td>剑身轴向 blade 写入 NVS</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_load</td><td>从 NVS 读剑身轴向 blade</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_axis_erase</td><td>清掉 NVS 轴向，回到编译期常数</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_calibration_complete</strong></td><td><strong>商品模式判据</strong>·零偏+轴向都有效才算已标定</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bias_autozero_step</td><td>内部·运行时静止检测 + 零偏自动刷新（玩家无感）</td></tr>
@@ -1047,7 +1052,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <!-- app_imu -->
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">vec_dot</td><td>内部·三维点积</td></tr>
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">vec_norm</td><td>内部·三维模长</td></tr>
-<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">app_imu_init</td><td>清空 g_imu，归一化剑身轴向 L̂</td></tr>
+<tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono">app_imu_init</td><td>清空 g_imu，归一化剑身轴向 blade</td></tr>
 <tr data-l="app"><td><span class="badge b-app">APP</span></td><td class="mono">app_imu.c</td><td class="mono"><strong>app_imu_update</strong></td><td><strong>姿态解算核心</strong>·五步算出 40 多个字段</td></tr>
 
 <!-- app_gesture -->
@@ -1119,7 +1124,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr><td>关掉调参日志</td><td class="mono">bsp_config.h → TUNE_LOG_ENABLE</td><td>设 0</td></tr>
 <tr><td>调参日志频率</td><td class="mono">bsp_config.h → TUNE_LOG_PERIOD_MS</td><td>500ms</td></tr>
 <tr><td>三招对应哪首曲子</td><td class="mono">bsp_config.h → SFX_TRACK_THRUST/CLOUD/LIFT</td><td>1 / 2 / 3</td></tr>
-<tr><td>坐标系（装反了 / 换了装配方向）</td><td class="mono">bsp_config.h → SWORD_AXIS_X/Y/Z</td><td>当前 (0,1,0)，内部自动归一化</td></tr>
+<tr><td>坐标系（装反了 / 换了装配方向）</td><td class="mono">bsp_config.h → SWORD_AXIS_X/Y/Z</td><td><code class="inl">blade</code>（柄→尖），当前 <strong>(0,1,0)</strong>；内部自动归一化。NVS 轴向 magic <code class="inl">SWA2</code></td></tr>
 <tr><td>★ 剑身轴向装歪（IMU 焊偏了）</td><td class="mono">挂剑竖直 + bsp_config.h → SWORD_AXIS_AUTOCAL</td><td>自动测并存 NVS，日志会报 mounting error</td></tr>
 <tr><td>清掉实测的轴向</td><td class="mono">调 bsp_mpu6050_axis_erase()</td><td>回到编译期 (0,1,0)</td></tr>
 <tr><td>★ 任务优先级 / 绑哪个核</td><td class="mono">src/main.c 顶部 6 个宏</td><td>APP_CORE / *_TASK_PRIO / *_TASK_STACK</td></tr>
@@ -1131,10 +1136,11 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 </table>
 
 <div class="warn">
-<strong>改算法的红线：</strong>
-<code class="inl">app_imu.c</code> / <code class="inl">app_gesture.c</code> / <code class="inl">app_light.c</code> / <code class="inl">app_event.c</code>
-这四个文件和 ARM 版<strong>逐字节相同</strong>。
-要改它们，<strong>请连 ARM 版一起改</strong>，否则两个工程行为会分叉，以后没法互相验证。
+<strong>算法改动约定（2026-12-15 起）：</strong>
+<code class="inl">app_imu.c</code> / <code class="inl">app_gesture.c</code> 已在符号/命名重构中独立修改；
+<code class="inl">app_light.c</code> / <code class="inl">app_event.c</code> 目前仍与 ARM 版逐字节相同。
+<strong>ESP32-S3 是唯一主线、ARM 仅参考</strong>，可按需要继续独立改；
+改完更新技术文稿和 <code class="inl">Shared DataBase\固件与算法共识.md</code>。ARM 目录保持冻结，不要改。
 </div>
 
 <!-- ============================================================ -->
@@ -1382,7 +1388,7 @@ Successfully created ESP32-S3 image.
 
 <table>
 <tr><th>字段</th><th>含义</th><th>正常范围</th></tr>
-<tr><td class="mono">tilt</td><td>剑身姿态。<code class="inl">L̂·ĝ</code></td><td>−1 剑尖朝上 ~ +1 剑尖朝下，<strong>0 = 水平</strong></td></tr>
+<tr><td class="mono">tilt</td><td>剑身姿态。<code class="inl">-dot(blade, up)</code></td><td>−1 剑尖朝上 ~ +1 剑尖朝下，<strong>0 = 水平</strong></td></tr>
 <tr><td class="mono">T</td><td>本拍「刺」的归一化强度</td><td>静止 ≈ 0，命中 ≥ 1.0</td></tr>
 <tr><td class="mono">C</td><td>本拍「云」的归一化强度</td><td>同上</td></tr>
 <tr><td class="mono">L</td><td>本拍「撩」的归一化强度</td><td>同上</td></tr>

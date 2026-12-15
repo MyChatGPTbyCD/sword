@@ -8,7 +8,8 @@
   *          一次调用就是「写寄存器地址 + 重复起始 + 读 N 字节」，
   *          正好是 MPU6050 要的时序，不用自己拼两次传输。
   *
-  *          ⚠️ 加速度**不做**零偏消除。重力是 app 层唯一的绝对参考系（SWD-0016）。
+  *          ⚠️ 加速度**不做**零偏消除。加速度计静止时的方向是 app 层唯一的
+  *          绝对参考系（SWD-0016）；静止时它指向**天**，不是指向地。
   *
   *  ---- 零偏标定为什么是「每次上电测」而不是「存 Flash 用一辈子」----
   *          MEMS 陀螺零偏不是常数：出厂初始值单个器件可差到 ±20 dps，
@@ -49,7 +50,7 @@
 #define NVS_KEY_BIAS            "gyrobias"     /* NVS key 最长 15 字符 */
 #define NVS_KEY_AXIS            "swordaxis"
 #define GYRO_BIAS_MAGIC         0x47594232u    /* 'GYB2'，改结构体时换一个数 */
-#define SWORD_AXIS_MAGIC        0x53574131u    /* 'SWA1' */
+#define SWORD_AXIS_MAGIC        0x53574132u    /* 'SWA2'：方向约定改为 blade（柄->尖），旧 SWA1 记录失效 */
 
 /* 零偏记录。magic 和长度由 bsp_storage 加在数据头上，这里不放。 */
 typedef struct
@@ -61,7 +62,7 @@ typedef struct
   uint32_t boot_count;     /* 标定于第几次上电 —— 用来判断这数据有多旧 */
 } gyro_bias_rec_t;
 
-/* 剑身轴向记录 */
+/* 剑身轴向记录：blade 单位向量，柄 -> 尖 */
 typedef struct
 {
   float    axis[3];        /* 单位向量，柄->尖 */
@@ -83,6 +84,7 @@ uint16_t g_mpu_calib_samples   = 0;
 int16_t  g_mpu_calib_temp_c    = 0;
 uint8_t  g_mpu_calib_attempts  = 0;
 
+/* 剑身单位向量（柄 -> 尖）；由编译期常数初始化，可由 NVS/标定覆盖 */
 float   bsp_sword_axis[3]      = {SWORD_AXIS_X, SWORD_AXIS_Y, SWORD_AXIS_Z};
 uint8_t bsp_sword_axis_valid   = 0;
 
@@ -561,8 +563,8 @@ static uint8_t measure_window(uint16_t ms, int16_t bias[3], float *noise_dps,
   *acc_g     = (float)worst_acc_sd;
   *temp_c    = ((float)sum_temp / (float)n) / MPU_TEMP_LSB_PER_DEG + MPU_TEMP_OFFSET_C;
 
-  /* 窗口内的平均加速度方向（单位化）。
-   * 剑挂成自然垂直时，这个方向就等于剑身轴向 L̂ —— 这是自动标定轴向的依据。 */
+  /* 窗口内的平均加速度方向（单位化，静止时指向天）。
+   * 剑竖直（剑尖朝下）时，把它取反就是剑身 blade —— 这是自动标定轴向的依据。 */
   {
     double am[3];
     double amag = 0.0;
@@ -613,10 +615,10 @@ static uint8_t measure_window(uint16_t ms, int16_t bias[3], float *noise_dps,
 #if IMU_CALIB_REQUIRE_VERTICAL
   /* 可选：要求剑是竖直的。
    * 注意这是**流程保险**，不是提精度 —— 零偏和姿态本来就没关系。
-   * 用窗口内的平均重力方向和编译期剑身轴向点积取绝对值判断：
+   * 用窗口内的平均加速度方向（静止时朝上）和编译期剑轴点积取绝对值判断：
    *   竖着挂  -> |dot| ≈ 1
    *   横着拿  -> |dot| ≈ 0
-   * 取绝对值是为了不管加速度计符号约定正还是反都能用。 */
+   * 这里只判是否竖直、不判上下，所以取绝对值即可。 */
   {
     double lx = (double)SWORD_AXIS_X;
     double ly = (double)SWORD_AXIS_Y;
@@ -716,30 +718,45 @@ uint8_t bsp_mpu6050_calibrate(uint16_t ms)
 
 #if SWORD_AXIS_AUTOCAL
       /* 顺手把剑身轴向也标定掉。
-       * 原理：剑挂成自然垂直时，窗口内的平均重力方向 = 剑身轴向 L̂。
-       * 只在"剑尖朝下"时测（与编译期常数的点积 > 阈值），
+       * 原理：剑竖直、剑尖朝下时，窗口内平均加速度朝上；
+       *       取反得到剑身 blade（柄 -> 尖）。
+       * 只在"剑尖朝下"时测（与编译期 blade 的点积 >= 阈值），
        * 目的是防止倒着挂把方向录反。 */
       {
-        float dot = SWORD_AXIS_X * acc_dir[0]
-                  + SWORD_AXIS_Y * acc_dir[1]
-                  + SWORD_AXIS_Z * acc_dir[2];
+        float blade_dir[3];
+        float dot;
+        uint8_t k;
+
+        for (k = 0; k < 3u; k++)
+        {
+          blade_dir[k] = -acc_dir[k];
+        }
+
+        dot = SWORD_AXIS_X * blade_dir[0]
+            + SWORD_AXIS_Y * blade_dir[1]
+            + SWORD_AXIS_Z * blade_dir[2];
 
         if (dot >= SWORD_AXIS_AUTOCAL_MIN_DOT)
         {
-          bsp_sword_axis[0]    = acc_dir[0];
-          bsp_sword_axis[1]    = acc_dir[1];
-          bsp_sword_axis[2]    = acc_dir[2];
+          bsp_sword_axis[0]    = blade_dir[0];
+          bsp_sword_axis[1]    = blade_dir[1];
+          bsp_sword_axis[2]    = blade_dir[2];
           bsp_sword_axis_valid = 1u;
 
           ESP_LOGI(TAG, "sword axis MEASURED: (%.4f, %.4f, %.4f)  [dot=%.3f]",
-                   acc_dir[0], acc_dir[1], acc_dir[2], dot);
+                   blade_dir[0], blade_dir[1], blade_dir[2], dot);
 
           (void)bsp_mpu6050_axis_save();
         }
         else
         {
           /* 报"离竖直还有多少度"，一眼看出是平放着还是斜着 */
-          float from_vert = acosf(dot > 1.0f ? 1.0f : dot) * 57.29578f;
+          float dot_clamped = dot;
+          float from_vert;
+
+          if (dot_clamped > 1.0f)  { dot_clamped = 1.0f;  }
+          if (dot_clamped < -1.0f) { dot_clamped = -1.0f; }
+          from_vert = acosf(dot_clamped) * 57.29578f;
 
           ESP_LOGI(TAG, "sword axis NOT measured: sword is %.0f deg away from "
                         "vertical (need < %.0f deg, dot=%.3f). Keep the blade "

@@ -32,8 +32,9 @@
 - 业务层（`app/`）不出现 `esp_*`、`gpio`、`rmt`、`i2c`、`nvs_`、`spiffs`、`HAL_*`、
   `htim3`、`GPIO_PIN_x`、`freertos/`、`ESP_LOG` —— 硬件操作走 BSP（SWD-0013）
 - 中断回调里只置标志位，运算放主循环/任务（SWD-0014）
-- **四个算法文件（app_imu / app_gesture / app_light / app_event）与 ARM 版逐字节相同**，
-  要改必须两边一起改，否则两个工程行为分叉
+- **ESP32-S3 是主线**（2026-12-15 用户明确）：ARM 版只是借鉴参考。四个算法文件**不再要求**
+  与 ARM 逐字节一致；`app_imu.c` / `app_gesture.c` 已于 2026-12-15 独立修改（`app_light.c` /
+  `app_event.c` 仍相同）。改完更新技术文稿和共享共识
 - **加速度绝对不扣零偏**（SWD-0016）—— 重力是唯一绝对参考系
 - `partitions.csv` 必须是**纯 ASCII**（PlatformIO 用系统 locale/GBK 解析，中文注释会构建失败）
 - 改 `sdkconfig.defaults` 或 `partitions.csv` 后，要删掉 `sdkconfig.esp32-s3-devkitc-1` 再编译
