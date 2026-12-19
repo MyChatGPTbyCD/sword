@@ -147,6 +147,41 @@ extern "C" {
 #define WS2812_PROBE_FLOW_BRIGHTNESS 200    /* 流水灯的亮度上限（0..255） */
 
 /* ==========================================================================
+ * 2.5 TFT 圆屏（1.28 寸 GC9A01，240x240，SPI）—— 2026-12-19 台架测试
+ *
+ * 实物：蓝色方形 PCB + 圆形屏幕，8 针：
+ *   GND VCC SCL SDA RES DC CS BLK
+ * 控制芯片 GC9A01，SPI mode 0，RGB565。屏的 SCL/SDA 是 SPI 时钟/数据
+ * （SDA 即 MOSI），不是 MPU6050 的 I2C。
+ *
+ * 选脚避开了：GPIO4/5（MPU I2C）、GPIO15/16/17（以后 I2S）、
+ * GPIO26~37（Flash/PSRAM）、GPIO19/20（USB）、GPIO43/44（UART0）、
+ * GPIO0/3/45/46（strapping）。
+ *
+ * 两个运行模式（TFT_DEMO_ENABLE 优先）：
+ *   TFT_DEMO_ENABLE=1                       独立测屏：main() 只跑屏幕轮播，
+ *                                           不启动 IMU、灯带、音频、NVS。
+ *   TFT_DEMO_ENABLE=0 && TFT_SLIDESHOW_ENABLE=1
+ *                                           正常固件 + 低优先级屏幕轮播任务；
+ *                                           IMU、灯带照常跑。
+ *   两个都 0                                完全不启动屏幕。
+ * 屏幕任务在 app_init 前创建，避免屏幕在 200 颗灯自检期间黑着。
+ * ========================================================================== */
+#define TFT_DEMO_ENABLE           0
+#define TFT_SLIDESHOW_ENABLE      1
+#define TFT_DEMO_SLIDE_MS         3000
+#define TFT_SPI_HOST              SPI2_HOST
+#define TFT_PIN_SCLK              12
+#define TFT_PIN_MOSI              11
+#define TFT_PIN_CS                10
+#define TFT_PIN_DC                9
+#define TFT_PIN_RST               8
+#define TFT_PIN_BLK               7
+#define TFT_SPI_HZ                (40 * 1000 * 1000)
+#define TFT_MADCTL                0x48  /* BGR + X mirror；画面方向/镜像不对只改这个 */
+#define TFT_INVERT_COLORS         1     /* 1 = 发送 INVON (0x21) */
+
+/* ==========================================================================
  * 三、MPU6050
  * ========================================================================== */
 #define IMU_I2C_ADDR7           0x68    /* 兼容片也在此地址；WHO_AM_I 可能是 0x74 */

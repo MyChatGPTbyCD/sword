@@ -4,14 +4,14 @@
 > 再读 `docs/AI-交接-2026-12-14.md`（本次会话的交接单）、`docs/ESP32-S3-V1-技术文稿.md`
 > 和 `D:\My_Project\_memory\INDEX.md`。
 >
-> 最后更新：2026-12-15 ｜ 每次有实质决定或踩坑就更新。
+> 最后更新：2026-12-19 ｜ 每次有实质决定或踩坑就更新。
 
 ---
 
 ## 0 怎么用这份文件
 
 > 0.1~0.3 是历史会话记录，里面的行数、符号约定、配置值是**当时状态**；
-> **当前状态看 §0.4 和 §6。** 2026-12-15 后以 `blade`/`up`、`SWORD_AXIS_Y=+1`、NVS `SWA2` 为准。
+> **当前状态看 §0.6 和 §6。** 2026-12-15 后以 `blade`/`up`、`SWORD_AXIS_Y=+1`、NVS `SWA2` 为准。
 
 0. 先看 `D:\My_Project\Sword\Shared DataBase\` —— **多个 AI 对话之间的公共信息库**。
    硬件看 `硬件设计共识.md`，代码看 `固件与算法共识.md`。这里的结论是**别的对话**写的，
@@ -177,6 +177,85 @@
 
 ---
 
+## 0.5 本次会话记录（2026-12-19）
+
+1. 用户买了一块 1.28 寸圆屏（**GC9A01，240×240，SPI，8 针方板**）。需注意：
+   **蓝色 PCB 是方形，屏幕本身是圆形**（用户特意提醒"不要搞混"）。
+   资料里同时混着 1.54 寸 ST7789V 8 针的文档，已确认实物是 1.28 寸 GC9A01 方板。
+2. 用户要求用桌面两张图 `1052.jpg_wh860.jpg`、`1057.jpg_wh860.jpg` 试屏，
+   选**独立屏幕 demo**：两张图每 3 秒轮播，不启动 IMU/灯带/音频；
+   图片**居中裁 573×573 → 240×240**，水印保留。
+3. 接线（用户确认按建议引脚；他负责接，我负责给表）：
+   TFT `SCL=GPIO12, SDA(MOSI)=GPIO11, CS=GPIO10, DC=GPIO9, RES=GPIO8, BLK=GPIO7`，
+   `VCC=3V3`、`GND=GND`。屏的 SDA/SCL 是 SPI 名字，不是 I2C。
+4. 新增 BSP：`bsp_tft.c/.h`（只依赖 IDF 的 `esp_lcd` SPI panel IO；GC9A01 初始化序列
+   取自 Espressif `esp_lcd_gc9a01` v2.0.4；按测试工程设置 BGR / X mirror / INVON；
+   SPI 40MHz；整帧 240×240 RGB565 大端写入；先 memcpy 到 115200 B 内部 DMA 缓冲）。
+5. 新增 `src/bsp/tft_images.c`：两张图各 115200 B，编进 Flash 只读数组。
+   `main.c` 在 `TFT_DEMO_ENABLE=1` 时只跑 `tft_demo_loop()`，完全绕过 `app_init()`，
+   因此不碰 NVS 里的标定。测完把宏改回 0 重烧即恢复原固件。
+6. **一个构建坑**：PlatformIO + ESP-IDF 6.1 下，给主组件用 `EMBED_FILES` 会把生成的
+   `.S` 交给 SCons 却找不到（`embedded_files.json` 为空），链接失败；改成
+   `tft_images.c` 的 C 数组后通过（见 SWD-0032）。
+7. 构建结果：
+   - TFT demo（当时 `TFT_DEMO_ENABLE=1`）：SUCCESS，Flash 14.7% (462765 / 3145728)、
+     RAM 5.3% (17260 / 327680)；合并 bin **528720 字节**，SHA256
+     `0FBB77D90020CDDE914091A1A13DB325E50F96E835A396545DC2588AE9A22073`。
+   - 正常固件（临时把宏改 0 编译验证）：SUCCESS，Flash 9.2% (290781 / 3145728)、
+     RAM 5.9% (19280 / 327680)。
+   - 源码（不含生成图片数据）25 个 `.c/.h` / 4833 行；源码函数 101 个。
+8. **已烧录（17:46）**：COM4 上线后烧了合并 bin（528,720 B，哈希校验通过）。
+   复位捕获日志：`GC9A01 240x240 ready: SCLK=12 MOSI=11 CS=10 DC=9 RST=8 BLK=7,
+   SPI=40 MHz, MADCTL=0x48`，随后 `TFT demo: image 1/2` / `2/2` 每 3 秒循环。
+   日志：`D:\My_Project\_backup\Sword\20261219-173049\tft-demo-boot-2026-12-19.log`。
+   之后用户接屏上电实测 **OK**。
+9. 改代码前备份：`D:\My_Project\_backup\Sword\20261219-173049\`（旧 12-15 的正常固件 bin 也在里面）。
+10. **踩了一个大坑**：从 0x0 烧合并 bin 把 NVS 标定区（0x9000~0xF000）一起写成
+    0xFF，读回确认 `NVS_ALL_FF=True`；12-15 的零偏/轴向记录被清。**已按日志重建**：
+    `gyrobias` = `-20/23/22`、39°C、200 样本；`swordaxis` = `(0.0064,0.9996,-0.0277)`。
+    重建日志 `tft-calib-restore-2026-12-19.log` 显示
+    `CALIB RESTORE done: ... complete=1`、`CALIB RESTORE readback OK`。
+    恢复后的 NVS 备份：`_backup\Sword\20261219-173049\nvs-calibrated-20261219.bin`。
+    **之后只用 app-only 烧 0x10000**，不再从 0x0 烧合并 bin；见 SWD-0033。
+11. 最终 demo 用 app-only 重烧（17:56），串口再次确认 TFT 初始化和轮播；读回 NVS
+    仍有数据（`NON_FF_BYTES=503`）。MPU 现在没接，正常固件会报
+    `MPU6050 init failed, rc=2`；标定记录已由 `calibration_complete()` 验证过。
+    最终日志：`_backup\Sword\20261219-173049\tft-demo-final-2026-12-19.log`。
+12. **用户实测屏幕 OK（18:09）**：接好屏上电后确认显示正常，TFT 台架验证完成。
+   当时板子还停在 demo（`TFT_DEMO_ENABLE=1`）；随后用户选择集成，见 §0.6。
+
+**当前状态（截至 0.5）**：TFT demo 已通过 app-only 烧录、串口验证，**用户接屏实测 OK**。
+NVS 标定已恢复并备份，正常固件路径重新编译通过。
+
+---
+
+## 0.6 本次会话追加：屏幕接进正常固件（2026-12-19 18:15）
+
+1. 用户实测屏幕 OK 后选择"把屏幕接进正常固件（保留 IMU/灯带）"。屏幕内容保持
+   原先的两张图每 3 秒轮播，不跟动作联动。
+2. 配置改为 `TFT_DEMO_ENABLE=0`、新增 **`TFT_SLIDESHOW_ENABLE=1`**：
+   - 集成模式：正常固件 + 低优先级 `tft_task`（core 1, prio 2, stack 4096）；
+   - 独立测屏：`TFT_DEMO_ENABLE=1`，绕过 `app_init`，只跑屏幕；
+   - 两个都 0：完全关屏。
+3. `main.c`：`tft_demo_loop()` 改为 `tft_task(void *)`，两种模式共用；集成模式在
+   `app_init` **之前**创建任务（先占一块 115200 B DMA 帧缓冲，屏幕在 200 颗灯自检
+   期间就亮着）。TFT 初始化失败只记错误、任务退出，不影响 IMU/灯带。
+4. 集成构建：SUCCESS；Flash **17.8% (559941 / 3145728)**，RAM **6.0% (19692 / 327680)**；
+   demo 单独构建仍为 14.7% / 5.3%，关屏正常固件为 9.2% / 5.9%。源码 25 个手写
+   `.c/.h` / **4851 行**；函数 101 个。合并 bin **625,904 B**，SHA256
+   `A8F6A43EF035DD00CA58BA5B92214BB2E430F5C896F6AD52E23863DB2493CD63`（**没有从 0x0 烧它**）。
+5. 最终用 app-only 重烧 app（`0x10000`），串口确认同时运行：
+   `tft: GC9A01 240x240 ready` → `TFT slideshow: image 1/2` → `ws2812: init ok` →
+   `mpu6050: WHO_AM_I = 0x74` → `bias loaded -20/23/22` →
+   `factory calibration OK -- boot calibration skipped` → `tasks started ... (imu 200Hz, led 62Hz)`。
+   MPU 已接回，**NVS 恢复的零偏/轴向已通过正常固件验证**；`tilt=+0.87`、`bias auto-refreshed while idle`
+   也在跑。最终日志：`_backup\Sword\20261219-181415\tft-integrated-final-2026-12-19.log`。
+6. 当前板子运行的是**正常固件 + TFT 轮播**（不是独立 demo）；NVS 保留。
+   集成后的屏幕画面沿用同一套已实测 OK 的驱动/图片，串口 TFT 任务正常；
+   是否一眼确认集成画面由用户复核。
+
+---
+
 ## 1 项目一句话
 
 **青莲剑宗·光剑**：一把能用「刺 / 云 / 撩」三个动作触发灯效的实体光剑。
@@ -295,6 +374,8 @@ D:\My_Project\_backup\Sword\<YYYYMMDD-HHMMSS>\
     → MPU 在剑柄/十字中心偏下、沿剑身轴线。沿轴移动传感器不影响 `L̂` 方向和 `tipv`（没有杠杆臂基准），见 §7.2 第 6 条
 20. **"先理顺吧，然后你说开始，我就把MPU6050竖起来开始标定。三招不着急测试。"**
     → 2026-12-15 先做符号/命名重构再标定；三招实测后置
+21. **"这个屏幕的开发板是方的，但是显示屏是圆形的阿，不要搞混了"**
+    → 1.28 寸 GC9A01：方形蓝色 PCB + 圆形 240×240 屏幕；不要按方屏/ST7789 处理
 
 ---
 
@@ -332,20 +413,28 @@ D:\My_Project\_backup\Sword\<YYYYMMDD-HHMMSS>\
 | 12-14 | 正常固件已烧，轴向 + 零偏都在 NVS，重启跳过标定 | 商品模式真机验证 | 技术文稿 §6.7 |
 | 12-15 | **ESP32-S3 确立为唯一主线；ARM 仅参考，解除四算法文件逐字节一致约束** | 用户原话"我就是要基于 ESP32-S3 重新开发，ARM 版本只是借鉴参考" | — |
 | 12-15 | **姿态解算符号/命名重构**：`blade`/`up`、`tilt=-dot(blade,up)`、`tipv=ω×blade`；`SWORD_AXIS_Y=+1`；NVS 轴向 `SWA1`→`SWA2`；重新标定 | 用户要求"先理顺"；消除 `L̂`/`ghat` 与实际方向相反的隐患 | 技术文稿 §6.8 |
+| 12-19 | **TFT 圆屏台架**：1.28 寸 GC9A01（方形 PCB + 圆形屏）、SPI2、GPIO7~12；独立屏幕 demo，两张图 3 秒轮播，3.3V 供电 | 用户想先试屏；先用独立 demo，不碰 IMU/灯带/NVS 标定 | 技术文稿 §6.9 / README §9 |
+| 12-19 晚 | **TFT 集成进正常固件**：新增 `TFT_SLIDESHOW_ENABLE=1`，`tft_task` prio 2 与 IMU/LED 并行；`TFT_DEMO_ENABLE=0` | 用户测试 OK 后选"保留 IMU/灯带，再加显示"；不跟动作联动 | 技术文稿 §6.11 / README §9 |
 
 ---
 
-## 6 当前状态快照（2026-12-15 22:30）
+## 6 当前状态快照（2026-12-19 18:16）
 
 ### 6.1 ESP32 版
 
 ```
-编译：SUCCESS，零 warning（正常固件：PROBE3=0、PROBE_FLOW=0）
-Flash 9.2% (290785 / 3145728)   应用分区 3MB
-RAM   5.9% (19280 / 327680)
-源码  23 文件 / 4260 行
-函数  88 个
-固件  bin\sword_s3_firmware_16MB.bin（合并 bin，烧 0x0，356,752 字节）
+编译：SUCCESS，零编译 warning；三种模式都编过
+当前（集成：TFT_DEMO_ENABLE=0, TFT_SLIDESHOW_ENABLE=1）
+  Flash 17.8% (559941 / 3145728)  RAM 6.0% (19692 / 327680)
+  + 运行时 115200 B 内部 DMA 帧缓冲（不在静态 RAM 数字里）
+独立测屏（TFT_DEMO_ENABLE=1）  Flash 14.7% (462853 / 3145728)  RAM 5.3% (17260 / 327680)
+关屏正常固件（两宏都 0）       Flash 9.2% (290781 / 3145728)  RAM 5.9% (19280 / 327680)
+源码  25 个手写 .c/.h / 4851 行（另有生成图片数据 tft_images.c 14416 行 / 230400 B）
+函数  101 个（源码定义扫描，含 static）
+固件  bin\sword_s3_firmware_16MB.bin（当前集成固件；合并 bin **不要从 0x0 烧已标定板**，625,904 字节）
+      SHA256 A8F6A43EF035DD00CA58BA5B92214BB2E430F5C896F6AD52E23863DB2493CD63
+      当前板子用 app-only 烧的 app（0x10000），NVS 保留
+      旧正常固件 bin 备份：_backup\Sword\20261219-173049\bin\sword_s3_firmware_16MB.bin
 ```
 
 **硬件已到**：ESP32-S3 成品最小系统板 + 200 颗/米 5V 灯带 + F103 老 MPU6050 模块（12-14）
@@ -355,15 +444,17 @@ RAM   5.9% (19280 / 327680)
 **轴向标定成功 `(0.0064,0.9996,-0.0277)` 误差 1.6°**、**重启走 `factory calibration OK -- boot calibration skipped`**、tilt=+1.00；
 符号已统一为 `blade`（柄→尖）/`up`（真实向上），NVS magic `SWA2`
 **未验证**：三招（刺/云/撩）系统实测、200 颗整条全亮灯效、电量/按键/音频
+**屏幕（12-19）**：用户接屏实测 OK；已集成进正常固件，串口确认 TFT 初始化 + 3 秒轮播
+与 WS2812/MPU/NVS 标定加载同时运行。接线见 README §9。
 
 ### 6.2 待办优先级
 
-0. **已完成**：串口 → 烧录 → 探灯 → 流水灯 → MPU6050 零偏 → 轴向 → 商品模式跳过标定 → **符号/命名重构 + 重标（12-15）**
-1. **下一步：三招实测**（刺/云/撩）
+0. **已完成**：串口 → 烧录 → 探灯 → 流水灯 → MPU6050 零偏 → 轴向 → 商品模式跳过标定 → **符号/命名重构 + 重标（12-15）**；**TFT 驱动/图片编译、台架实测 OK（12-19）**；**TFT 集成进正常固件（12-19 晚）**；**NVS 标定恢复并在正常固件验证 factory calibration skip**
+1. **三招实测**（刺/云/撩；用户此前说暂缓）
 2. 按实测 `peak` 数据重定阈值（替代手调）
 3. 音频（建议 I2S + MAX98357A）
 4. 字库 / 动作库 / 动画素材
-5. PCB 设计（决定是否外挂 W25Q64）
+5. PCB 布局（屏幕与 W25Q256 已进 P4 原理图；板级布局/屏幕机械位置待定）
 6. 灯效 22 段 vs 200 段（需拍板是否改 `app_light.c`；2026-12-15 起已不受 ARM 同步约束）
 
 ---
@@ -384,6 +475,8 @@ RAM   5.9% (19280 / 327680)
 | SWD-0026 | 200 颗灯带首次上电不能全亮；用探灯模式只点 3 颗 |
 | SWD-0027 | 加速度计静止输出「向上」；2026-12-15 已统一为 `blade`/`up`、`SWORD_AXIS_Y=+1`、NVS `SWA2`（旧 `-1`/`SWA1` 作废） |
 | SWD-0028 | VS Code 跳转失败：要用 `pio run -t compiledb` 生成的 `ESP32_S3/compile_commands.json`，不是 `.pio/build` 里那份 |
+| SWD-0032 | PlatformIO + ESP-IDF 6.1 主组件 `EMBED_FILES` 生成 `.S` 后 SCons 找不到；2026-12-19 TFT 图片改成 C 数组解决 |
+| SWD-0033 | 从 0x0 烧合并 bin 会把 NVS（0x9000）标定区写成 0xFF；已有标定的板子只烧 app 到 0x10000 |
 
 ### 7.2 没进记忆库但必须记住的
 
@@ -427,6 +520,7 @@ RAM   5.9% (19280 / 327680)
 - ❌ 不要在 `app/` 里 includes `esp_*` / `nvs_` / `freertos`
 - ❌ 不要编造数据（见第 12 节）
 - ❌ 不要未经要求就大改理论方案（先给理由再动手）
+- ❌ 已标定的板子不要从 0x0 烧合并 bin（会清 NVS）；只烧 app 到 0x10000（SWD-0033）
 
 ---
 
@@ -438,8 +532,9 @@ D:\My_Project\
 │   ├── ARM\               STM32 版（暂停）
 │   ├── ESP32_S3\          ★ 当前主线
 │   │   ├── src\
-│   │   │   ├── main.c           平台层：建 FreeRTOS 任务
-│   │   │   ├── bsp\             驱动：time / ws2812 / mpu6050 / audio / storage
+│   │   │   ├── main.c           平台层：IMU/LED 任务 + 可选 TFT 轮播任务
+│   │   │   ├── bsp\             驱动：time / ws2812 / mpu6050 / storage / audio / tft
+│   │   │   │   └── tft_images.c  两张 240×240 RGB565 图片（自动生成）
 │   │   │   └── app\             业务：imu / gesture / light / event / sword
 │   │   ├── include\bsp, app\    头文件
 │   │   ├── docs\
@@ -447,7 +542,9 @@ D:\My_Project\
 │   │   │   ├── ESP32-S3-V1-技术文稿.md       ★ 技术文稿母本
 │   │   │   ├── ESP32-S3-V1-技术文稿.docx     ★ 导出的 Word
 │   │   │   ├── AI-上下文恢复.md              ★ 本文件
-│   │   │   └── AI-交接-2026-12-14.md         ★ 本次会话交接单（先读）
+│   │   │   ├── AI-交接-2026-12-14.md         ★ 本次会话交接单（先读）
+│   │   │   ├── tft_crop_01_240.png           屏幕测试图片 1 的裁切预览
+│   │   │   └── tft_crop_02_240.png           屏幕测试图片 2 的裁切预览
 │   │   ├── tools\md2docx.py      MD → docx
 │   │   ├── partitions.csv        分区表（纯 ASCII！）
 │   │   ├── sdkconfig.defaults    硬件配置
@@ -476,6 +573,7 @@ D:\My_Project\
 | 轴向自动标定 | `bsp_config.h` → `SWORD_AXIS_AUTOCAL` |
 | 灯语开关 | `bsp_config.h` → `IMU_CALIB_LED_HINT` |
 | 任务优先级 / 绑核 | `src/main.c` 顶部宏 |
+| TFT 模式 / 引脚 / 方向 | `bsp_config.h` 第 2.5 节：`TFT_DEMO_ENABLE` / `TFT_SLIDESHOW_ENABLE` / `TFT_PIN_*` / `TFT_MADCTL` / `TFT_INVERT_COLORS` |
 | 分区大小 | `partitions.csv`（纯 ASCII） |
 | Flash / PSRAM / tick | `sdkconfig.defaults` |
 
@@ -493,6 +591,16 @@ $py  = "C:\Users\CD\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\py
 
 # 烧写（板子插上）
 & $pio run -d "D:\My_Project\Sword\ESP32_S3" -t upload
+
+# 已有标定的板子升级：只烧 app，别烧整包
+& "C:\Users\CD\.platformio\packages\tool-esptool\esptool.exe" `
+  --chip esp32s3 --port COM4 --baud 460800 `
+  --before default-reset --after hard-reset `
+  write-flash 0x10000 "D:\My_Project\Sword\ESP32_S3\.pio\build\esp32-s3-devkitc-1\firmware.bin"
+
+# 备份 NVS（标定区 0x9000，24KB）
+& "C:\Users\CD\.platformio\packages\tool-esptool\esptool.exe" `
+  --chip esp32s3 --port COM4 read-flash 0x9000 0x6000 "D:\My_Project\Sword\ESP32_S3\bin\nvs.bin"
 
 # 串口
 & $pio device monitor -d "D:\My_Project\Sword\ESP32_S3"
@@ -553,5 +661,6 @@ foreach($k in @("app_imu.c","app_gesture.c","app_light.c","app_event.c")){
 | `app_sword.c` 里直接用 `ESP_LOGI` | 违反自己声明的分层规则，被自己的审计抓到 | 加 `bsp_log.h` 收口 |
 | 把 `tilt=-1.00` 判成"拿反了"（12-14） | 让用户白翻一次；用户反问"有没有可能现在才是 +Y 朝下"才对 | **加速度计静止输出向上**；12-15 后统一为 `blade`/`up`、`SWORD_AXIS_Y=+1`、`tilt=-dot(blade,up)`；看符号先想清坐标系 |
 | 说"竖直标定要 +Y 朝上"（12-14 第一次） | 与最终装法相反 | 结论以实测日志 + 用户装法为准，别口头推断 |
+| 用合并 bin 从 0x0 给已标定板子烧 TFT demo（12-19） | 0x9000 的 NVS 被 0xFF 覆盖，12-15 零偏/轴向标定丢失；靠日志重建并恢复 | 升级前先读 NVS 备份；已标定板只烧 app 到 0x10000（SWD-0033） |
 
 **基调**：用户会验证我说的东西。宁可说"我不确定"，也不要编一个看起来合理的数字。

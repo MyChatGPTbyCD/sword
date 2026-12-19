@@ -39,6 +39,9 @@
 - `partitions.csv` 必须是**纯 ASCII**（PlatformIO 用系统 locale/GBK 解析，中文注释会构建失败）
 - 改 `sdkconfig.defaults` 或 `partitions.csv` 后，要删掉 `sdkconfig.esp32-s3-devkitc-1` 再编译
 - ESP32 上两个任务必须**同核**（`app_event` 是无锁 SPSC 环形缓冲），要跨核先换 `xQueue`
+- **已有标定的板子升级只烧 app 到 `0x10000`**（SWD-0033）：`bin\sword_s3_firmware_16MB.bin`
+  从 `0x0` 整包烧会把 `0x9000` 的 NVS 标定区写成 `0xFF`；合并 bin 只用于空板/工厂首烧。
+  烧写前先备份 NVS（`read-flash 0x9000 0x6000`）
 - CubeMX 重新生成会覆盖 `ARM/` 下 `main.c` 的手改，改完记得挪到 USER CODE 区
 
 ## 收工

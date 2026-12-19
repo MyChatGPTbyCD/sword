@@ -120,11 +120,12 @@
 
   <h2>逐个文件</h2>
   <a href="#main" class="sub">main.c（平台层）</a>
-  <a href="#bsp" class="sub">BSP 层 · 4 个驱动</a>
+  <a href="#bsp_tft" class="sub">TFT 圆屏 · GC9A01</a>
+  <a href="#bsp" class="sub">BSP 层 · 6 个驱动</a>
   <a href="#app" class="sub">APP 层 · 5 个模块</a>
 
   <h2>速查</h2>
-  <a href="#funcindex">6 · 函数总索引（88 个）</a>
+  <a href="#funcindex">6 · 函数总索引（101 个）</a>
   <a href="#wheretochange">7 · 要改东西去哪改</a>
 
   <h2>实操</h2>
@@ -138,7 +139,7 @@
 
 <h1>青莲剑宗·光剑<br>ESP32-S3 工程结构手册</h1>
 <div class="subtitle">
-  <code class="inl">D:\My_Project\Sword\ESP32_S3</code> · ESP32-S3-WROOM-1-N16R8 · ESP-IDF 6.1 · 21 个源文件 / 2288 行
+  <code class="inl">D:\My_Project\Sword\ESP32_S3</code> · ESP32-S3-WROOM-1-N16R8 · ESP-IDF 6.1 · 25 个手写源文件 / 4,851 行 + 230,400 B 图片数据
 </div>
 
 <!-- ============================================================ -->
@@ -166,7 +167,7 @@
 <tr><td><code class="inl">app_light.c</code> / <code class="inl">app_event.c</code></td><td>目前仍与 ARM 相同</td><td>SHA256 逐字节相同</td></tr>
 <tr><td><code class="inl">app/app_sword.c</code></td><td>针对 RTOS 重写（原来是一个 <code class="inl">while(1)</code> 里轮询）</td><td>—</td></tr>
 <tr><td><code class="inl">bsp/</code> 驱动</td><td>全部重写（HAL → ESP-IDF）</td><td>—</td></tr>
-<tr><td><code class="inl">main.c</code></td><td><code class="inl">main()</code> → <code class="inl">app_main()</code>，多两个 FreeRTOS 任务</td><td>—</td></tr>
+<tr><td><code class="inl">main.c</code></td><td><code class="inl">main()</code> → <code class="inl">app_main()</code>，多 IMU/LED（+可选 TFT）FreeRTOS 任务</td><td>—</td></tr>
 </table>
 
 <p><strong>2026-12-15 起：ESP32-S3 是唯一主线，ARM 版仅借鉴参考。</strong>
@@ -190,9 +191,9 @@
 <tr>
   <td><span class="badge b-bsp">BSP 层</span></td>
   <td class="mono">src/bsp/ + include/bsp/</td>
-  <td>ESP-IDF 外设 API（rmt / i2c_master / esp_timer）</td>
+  <td>ESP-IDF 外设 API（rmt / i2c_master / esp_timer / spi_master）</td>
   <td>业务逻辑、动作判定</td>
-  <td>重写（4 个驱动文件）</td>
+  <td>重写</td>
 </tr>
 <tr>
   <td><span class="badge b-app">APP 层</span></td>
@@ -238,7 +239,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
 │   └── md2docx.py         <span class="cm">Markdown 母本 -> Word</span>
 │
 ├── <span class="dir">bin/</span>
-│   └── sword_s3_firmware_16MB.bin   <span class="cm">合并好的单文件固件，烧到 0x0</span>
+│   └── sword_s3_firmware_16MB.bin   <span class="cm">合并 bin：只给空板/工厂首烧，烧到 0x0；已标定板别用</span>
 │
 ├── <span class="dir">include/</span>                 <span class="cm">头文件（全部对外接口）</span>
 │   ├── <span class="dir">bsp/</span>
@@ -248,6 +249,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
 │   │   ├── bsp_mpu6050.h
 │   │   ├── bsp_audio.h
 │   │   ├── bsp_storage.h      <span class="cm">★ 非易失存储接口：KV + 资产文件</span>
+│   │   ├── bsp_tft.h          <span class="cm">★ 1.28 寸 GC9A01 圆屏接口</span>
 │   │   └── bsp_log.h
 │   └── <span class="dir">app/</span>
 │       ├── app_event.h        <span class="cm">事件结构与动作 ID 枚举</span>
@@ -257,12 +259,14 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
 │       └── app_sword.h        <span class="cm">整机入口：app_init / imu_step / light_step</span>
 │
 └── <span class="dir">src/</span>
-    ├── main.c                 <span class="cm">★ 平台层唯一文件：起两个 FreeRTOS 任务</span>
+├── main.c                 <span class="cm">★ 平台层唯一文件：起 IMU/LED 任务；可选 TFT 轮播任务</span>
     │
     ├── <span class="dir">bsp/</span>                   <span class="cm">驱动层：只碰 ESP-IDF 外设</span>
     │   ├── bsp_time.c           <span class="cm">esp_timer 毫秒/微秒时间基准</span>
     │   ├── bsp_ws2812.c         <span class="cm">WS2812B via RMT 外设</span>
     │   ├── bsp_mpu6050.c        <span class="cm">MPU6050 via i2c_master 新驱动</span>
+    │   ├── bsp_tft.c            <span class="cm">1.28 寸 GC9A01 圆屏（SPI，2026-12-19）</span>
+    │   ├── tft_images.c         <span class="cm">两张 240×240 RGB565 图片（自动生成）</span>
     │   └── bsp_audio.c          <span class="cm">音效（现在是空的，只打日志）</span>
     │
     └── <span class="dir">app/</span>                   <span class="cm">业务层：纯 C，可原样搬到任何平台</span>
@@ -325,7 +329,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   tilt=-0.02 T=0.31 C=1.84 L=0.00 | peak 0.31/1.84/0.00 | fire=1</pre>
 
 <div class="warn">
-<strong>为什么两个任务必须钉在同一个核（core 1）：</strong>
+<strong>为什么 IMU / LED 两个任务必须钉在同一个核（core 1）：</strong>
 <code class="inl">app_event</code> 是<strong>无锁</strong>单生产者单消费者环形缓冲，只靠 <code class="inl">volatile</code>。
 同核时天然顺序执行；一旦跨核，Xtensa 可能乱序写，队列就会坏。
 以后想把 <code class="inl">imu_task</code> 挪到 core 0，<strong>必须先把 app_event 换成 xQueue</strong>。
@@ -340,28 +344,34 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   <div class="fc-head">
     <span class="badge b-plat">平台层</span>
     <span class="path mono">src/main.c</span>
-    <span class="lines">122 行</span>
+    <span class="lines">196 行 · 正常固件 + 可选 TFT 任务</span>
   </div>
   <div class="fc-body">
-    <p><strong>干什么：</strong>整个程序唯一的入口。<code class="inl">app_main()</code> 调一次 <code class="inl">app_init()</code>，
-    然后创建两个 FreeRTOS 任务，自己就退出了（ESP-IDF 会删掉 main 任务）。</p>
+    <p><strong>干什么：</strong>整个程序唯一的入口。<code class="inl">app_main()</code> 正常固件下调一次 <code class="inl">app_init()</code>，
+    然后创建 IMU/LED 两个 FreeRTOS 任务，自己就退出了（ESP-IDF 会删掉 main 任务）。
+    <strong>2026-12-19 起默认配置（<code class="inl">TFT_DEMO_ENABLE=0</code>、<code class="inl">TFT_SLIDESHOW_ENABLE=1</code>）
+    还会在 <code class="inl">app_init()</code> 前创建优先级 2 的 <code class="inl">tft_task</code>，
+    正常功能与屏幕轮播同时跑。只有 <code class="inl">TFT_DEMO_ENABLE=1</code> 时才绕过正常固件、只跑屏幕。</strong></p>
     <p><strong>这层为什么单独拿出来：</strong>
     <code class="inl">app/</code> 里不该出现 FreeRTOS，但任务总要有人建。
     把「周期、优先级、绑哪个核」全部集中在这一个文件里，以后想改调度只动这里。</p>
 
     <table>
     <tr><th>函数</th><th>作用</th><th>周期</th></tr>
-    <tr><td class="mono">app_main()</td><td>程序入口。调 <code class="inl">app_init()</code> → 建 imu_task → 建 led_task → 打一行日志后返回</td><td>上电一次</td></tr>
+    <tr><td class="mono">app_main()</td><td>程序入口。集成模式先建 tft_task → app_init → 建 imu/led；独立测屏模式只调 tft_task 并一直循环</td><td>上电一次</td></tr>
     <tr><td class="mono">imu_task()</td><td>死循环：<code class="inl">app_sword_imu_step(bsp_time_ms())</code> + <code class="inl">vTaskDelayUntil(5ms)</code></td><td>200 Hz</td></tr>
     <tr><td class="mono">led_task()</td><td>死循环：<code class="inl">app_sword_light_step()</code> + 每 31 圈打调参日志 + <code class="inl">vTaskDelayUntil(16ms)</code></td><td>约 60 Hz</td></tr>
+    <tr><td class="mono">tft_task()</td><td>TFT 轮播：初始化 GC9A01，两张内嵌图每 3 秒切换；集成模式下由 app_main 作为任务创建</td><td>上电一次（死循环）</td></tr>
     </table>
 
-    <h4>顶部宏 —— 想调调度就改这 6 个</h4>
+    <h4>顶部宏 —— 想调调度就改这 8 个</h4>
     <pre><span class="k">#define</span> APP_CORE           <span class="n">1</span>      <span class="c">// 0 = PRO_CPU, 1 = APP_CPU</span>
 <span class="k">#define</span> IMU_TASK_STACK     <span class="n">4096</span>
 <span class="k">#define</span> IMU_TASK_PRIO      <span class="n">10</span>     <span class="c">// 比灯效高：采样节拍不能丢</span>
 <span class="k">#define</span> LED_TASK_STACK     <span class="n">4096</span>
-<span class="k">#define</span> LED_TASK_PRIO      <span class="n">5</span></pre>
+<span class="k">#define</span> LED_TASK_PRIO      <span class="n">5</span>
+<span class="k">#define</span> TFT_TASK_STACK     <span class="n">4096</span>
+<span class="k">#define</span> TFT_TASK_PRIO      <span class="n">2</span>      <span class="c">// 低于 IMU/LED</span></pre>
 
     <h4>为什么用 vTaskDelayUntil 而不是 vTaskDelay</h4>
     <p><code class="inl">vTaskDelay(5)</code> 的实际周期 = <strong>本拍耗时 + 5ms</strong>，会一点点漂。
@@ -371,7 +381,7 @@ BSP_LOGI(TAG, <span class="s">"gesture %s"</span>, name);
   </div>
 </div>
 
-<h3 id="bsp">BSP 驱动层（4 个 .c + 6 个 .h）</h3>
+<h3 id="bsp">BSP 驱动层（6 个手写 .c + 8 个 .h；另有 1 个图片数据 .c）</h3>
 
 <!-- bsp_time -->
 <div class="filecard">
@@ -769,6 +779,51 @@ storage   data  spiffs  0x310000   12.94 MB  字库 / 动画 / 动作库</pre>
   </div>
 </div>
 
+<!-- bsp_tft -->
+<div class="filecard" id="bsp_tft">
+  <div class="fc-head">
+    <span class="badge b-bsp">BSP</span>
+    <span class="path mono">src/bsp/bsp_tft.c</span>
+    <span class="lines">437 行 · 2026-12-19</span>
+  </div>
+  <div class="fc-body">
+    <p><strong>干什么：</strong>驱动 1.28 寸 <strong>GC9A01 圆屏</strong>（240×240，SPI，8 针）。
+    蓝色 PCB 是方形、显示区域是圆形。初始化序列取自 Espressif
+    <code class="inl">esp_lcd_gc9a01</code> v2.0.4，SPI mode 0、40 MHz、RGB565、
+    <code class="inl">MADCTL=0x48</code>（BGR + X 镜像）、<code class="inl">INVON</code>。</p>
+    <p>每次整屏写 240×240×2 = <strong>115,200 字节</strong>：先把 Flash 里的图片
+    <code class="inl">memcpy</code> 到内部 DMA 缓冲，再走 <code class="inl">esp_lcd_panel_io_tx_color()</code>。
+    驱动等待传输完成的回调后再返回。</p>
+    <table>
+    <tr><th>屏幕排针</th><th>GPIO</th><th>用途</th></tr>
+    <tr><td class="mono">VCC / GND</td><td>3V3 / GND</td><td>3.3V 供电、共地</td></tr>
+    <tr><td class="mono">SCL</td><td class="mono">12</td><td>SPI 时钟</td></tr>
+    <tr><td class="mono">SDA</td><td class="mono">11</td><td>SPI MOSI（<strong>不是 I2C</strong>）</td></tr>
+    <tr><td class="mono">CS / DC / RES / BLK</td><td class="mono">10 / 9 / 8 / 7</td><td>片选 / 数据命令 / 复位 / 背光</td></tr>
+    </table>
+    <div class="tip"><strong>2026-12-19 已集成进正常固件。</strong>
+    当前 <code class="inl">TFT_DEMO_ENABLE=0</code>、<code class="inl">TFT_SLIDESHOW_ENABLE=1</code>：
+    <code class="inl">tft_task</code> 以优先级 2 与 IMU/LED 并行；<code class="inl">TFT_DEMO_ENABLE=1</code>
+    保留为独立测屏。硬件接口已进 P4 原理图（J401，GPIO7~12）；机械位置待定。</div>
+    <p><strong>2026-12-19：</strong>台架串口确认初始化
+    <code class="inl">GC9A01 240x240 ready</code> 和 3 秒轮播日志；<strong>用户接屏实测 OK（18:09）</strong>。
+    首次从 0x0 烧合并 bin 曾把 NVS 标定区清空，已按 12-15 日志重建、备份并改用
+    app-only（0x10000）烧录；见 SWD-0033 / README §9。</p>
+    <table>
+    <tr><th>函数</th><th>作用</th></tr>
+    <tr><td class="mono">bsp_tft_init()</td><td>配 GPIO/SPI、重置 GC9A01、写初始化表、清黑屏、开背光</td></tr>
+    <tr><td class="mono">bsp_tft_show_image(index)</td><td>把第 index 张 240×240 图片写进屏幕</td></tr>
+    <tr><td class="mono">bsp_tft_fill(rgb565)</td><td>整屏填一个 RGB565 颜色</td></tr>
+    <tr><td class="mono">bsp_tft_backlight(on)</td><td>BLK 背光开关</td></tr>
+    <tr><td class="mono">tft_send_cmd() / tft_set_window() / tft_blit_frame()</td><td>内部·命令、地址窗口、全帧发送</td></tr>
+    <tr><td class="mono">tft_panel_init() / tft_hardware_reset()</td><td>内部·初始化序列、硬件复位</td></tr>
+    <tr><td class="mono">tft_configure_pins() / color_done_cb()</td><td>内部·引脚配置、DMA 完成回调</td></tr>
+    </table>
+    <p><strong>图片数据：</strong><code class="inl">src/bsp/tft_images.c</code>，两张 240×240 RGB565
+    （高字节在前），各 115,200 字节，由两张桌面照片居中裁 573×573 后缩到 240×240 生成。</p>
+  </div>
+</div>
+
 <h3 id="app">APP 业务层（5 个 .c + 5 个 .h）</h3>
 
 <div class="note">
@@ -932,7 +987,8 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
     <div class="warn">
     这是<strong>无锁</strong>实现，只靠 <code class="inl">volatile</code>。
     它成立的前提是生产者和消费者<strong>在同一个 CPU 核上</strong>。
-    当前 imu_task 和 led_task 都钉在 core 1，成立。<strong>跨核必须先换 xQueue。</strong>
+    当前 imu_task 和 led_task 都钉在 core 1，成立；可选的 tft_task 不访问这个队列。
+    <strong>跨核必须先换 xQueue。</strong>
     </div>
   </div>
 </div>
@@ -972,7 +1028,7 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <!-- ============================================================ -->
 <h2 id="funcindex">6 · 函数总索引</h2>
 
-<p>全部 88 个函数，按层分组。可以直接在下面框里搜（文件名、函数名、作用都能搜）。</p>
+<p>全部 101 个函数，按层分组。可以直接在下面框里搜（文件名、函数名、作用都能搜）。</p>
 <input class="filter" id="f" type="text" placeholder="输入关键字筛选，例如：commit / 灯效 / RMT / 零偏">
 <div id="fcount"></div>
 
@@ -982,15 +1038,29 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 </thead>
 <tbody>
 <!-- 平台层 -->
-<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">app_main</td><td>程序入口：init → 建两个任务 → 返回</td></tr>
+<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">app_main</td><td>程序入口：集成模式先建 TFT 任务 → init → 建 IMU/LED 任务 → 返回</td></tr>
 <tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">imu_task</td><td>200Hz 死循环，调 app_sword_imu_step</td></tr>
 <tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">led_task</td><td>60fps 死循环，调 app_sword_light_step + 打调参日志</td></tr>
+<tr data-l="plat"><td><span class="badge b-plat">平台</span></td><td class="mono">src/main.c</td><td class="mono">tft_task</td><td>TFT 轮播：初始化和两张图片的 3 秒切换；集成模式由 app_main 创建任务</td></tr>
 
 <!-- bsp_time -->
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_ms</td><td>毫秒时间戳（esp_timer）</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_us</td><td>微秒时间戳（int64）</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_delay_ms</td><td>毫秒延时，内部 vTaskDelay</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_time.c</td><td class="mono">bsp_time_delay_us</td><td>微秒忙等，只给 WS2812 帧尾用</td></tr>
+
+<!-- bsp_tft -->
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">color_done_cb</td><td>内部·SPI DMA 完成回调，释放信号量</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_send_cmd</td><td>内部·发一条 LCD 命令/参数</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_set_window</td><td>内部·设 240×240 地址窗口</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_blit_frame</td><td>内部·整帧 115200 B DMA 发送并等完成</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_configure_pins</td><td>内部·RST/BLK 输出、初始背光关闭</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_hardware_reset</td><td>内部·GC9A01 硬件复位时序</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">tft_panel_init</td><td>内部·SLPOUT/MADCTL/COLMOD/GC9A01 初始化表</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">bsp_tft_init</td><td>建 SPI、panel IO、DMA 缓冲；初始化清黑屏</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">bsp_tft_backlight</td><td>背光开/关</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">bsp_tft_fill</td><td>整屏填一个 RGB565 颜色</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_tft.c</td><td class="mono">bsp_tft_show_image</td><td>显示第 0/1 张内嵌 240×240 图</td></tr>
 
 <!-- bsp_ws2812 -->
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_init</td><td>建 RMT 通道 + 字节编码器（DMA 失败自动降级）</td></tr>
@@ -1009,13 +1079,14 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_selftest</td><td>逐颗点绿核实焊（≤2 颗时每颗亮 300ms）</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_probe_three</td><td>台架探灯：只点首(红)/中(绿)/尾(蓝)</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">bsp_ws2812_probe_flow_step</td><td>台架流水灯：带尾迹、每圈换色地走一格</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_pack_cap</td><td>内部·按指定亮度上限打包 RGB→GRB</td></tr>
+<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_ws2812.c</td><td class="mono">ws2812_tx</td><td>内部·RMT 发包并等完成</td></tr>
 
 <!-- bsp_mpu6050 -->
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_write_reg</td><td>内部·写一个寄存器</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">mpu_read_regs</td><td>内部·写地址+重复起始+读 N 字节</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_init</strong></td><td>建总线 → 挂从机 → 探活 → 复位 → 配量程</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_read</strong></td><td>一次读全 14 字节（acc+温度+gyro）</td></tr>
-<tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">nvs_ready</td><td>内部·NVS 只初始化一次</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">measure_window</td><td>内部·标定核心：采窗口 + 三道动没动检查</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono"><strong>bsp_mpu6050_calibrate</strong></td><td><strong>零偏标定主函数</strong>·重试 + NVS 兜底 + 降级</td></tr>
 <tr data-l="bsp"><td><span class="badge b-bsp">BSP</span></td><td class="mono">bsp_mpu6050.c</td><td class="mono">bsp_mpu6050_bias_save</td><td>零偏写入 NVS（成功时自动）</td></tr>
@@ -1124,6 +1195,8 @@ acc_dyn 沿剑身            →  不转、纯前送  →  <strong>刺</strong><
 <tr><td>关掉调参日志</td><td class="mono">bsp_config.h → TUNE_LOG_ENABLE</td><td>设 0</td></tr>
 <tr><td>调参日志频率</td><td class="mono">bsp_config.h → TUNE_LOG_PERIOD_MS</td><td>500ms</td></tr>
 <tr><td>三招对应哪首曲子</td><td class="mono">bsp_config.h → SFX_TRACK_THRUST/CLOUD/LIFT</td><td>1 / 2 / 3</td></tr>
+<tr><td><strong>屏幕模式</strong></td><td class="mono">bsp_config.h → TFT_DEMO_ENABLE / TFT_SLIDESHOW_ENABLE</td><td>当前 0 / 1 = 正常固件 + 轮播；1 / 任意 = 独立测屏；0 / 0 = 关屏</td></tr>
+<tr><td>TFT 画面方向/镜像/颜色</td><td class="mono">bsp_config.h → TFT_MADCTL / TFT_INVERT_COLORS</td><td>默认 <code class="inl">0x48</code> / <code class="inl">1</code>；台架屏幕专用</td></tr>
 <tr><td>坐标系（装反了 / 换了装配方向）</td><td class="mono">bsp_config.h → SWORD_AXIS_X/Y/Z</td><td><code class="inl">blade</code>（柄→尖），当前 <strong>(0,1,0)</strong>；内部自动归一化。NVS 轴向 magic <code class="inl">SWA2</code></td></tr>
 <tr><td>★ 剑身轴向装歪（IMU 焊偏了）</td><td class="mono">挂剑竖直 + bsp_config.h → SWORD_AXIS_AUTOCAL</td><td>自动测并存 NVS，日志会报 mounting error</td></tr>
 <tr><td>清掉实测的轴向</td><td class="mono">调 bsp_mpu6050_axis_erase()</td><td>回到编译期 (0,1,0)</td></tr>
@@ -1169,15 +1242,31 @@ $pio = "C:\Users\CD\.platformio\penv\Scripts\pio.exe"
 <span class="c"># 3) 串口日志（115200），Ctrl+C 退出</span>
 &amp; $pio device monitor -d "D:\My_Project\Sword\ESP32_S3"</pre>
 
+<div class="warn">
+<strong>已有标定的板子升级：只烧 app 到 0x10000，别从 0x0 烧合并 bin。</strong>
+合并 bin 的 0x9000~0xF000 是 0xFF 填充，整包烧录会把 NVS 零偏/轴向一起清掉（SWD-0033）。
+只烧 app：
+<pre>&amp; "C:\Users\CD\.platformio\packages\tool-esptool\esptool.exe" `
+  --chip esp32s3 --port COM4 --baud 460800 `
+  --before default-reset --after hard-reset `
+  write-flash 0x10000 "D:\My_Project\Sword\ESP32_S3\.pio\build\esp32-s3-devkitc-1\firmware.bin"</pre>
+刷前可备份 NVS：<code class="inl">esptool ... read-flash 0x9000 0x6000 nvs.bin</code>。
+</div>
+
 <h3>成功的标志</h3>
-<pre>RAM:   [=         ]   5.4% (used 17744 bytes from 327680 bytes)
-Flash: [==        ]  22.5% (used 235581 bytes from 1048576 bytes)
+<pre>RAM:   [=         ]   6.0% (used 19692 bytes from 327680 bytes)     ← 当前：正常固件 + TFT
+Flash: [==        ]  17.8% (used 559941 bytes from 3145728 bytes)
 Successfully created ESP32-S3 image.
-========================= [SUCCESS] Took 76.47 seconds =========================</pre>
+========================= [SUCCESS] Took 11.70 seconds =========================</pre>
+<p>上面是 2026-12-19 当前集成模式的编译数据（运行时另分配 115,200 B DMA 帧缓冲）。
+独立测屏：Flash 14.7% (462853)、RAM 5.3% (17260)；两个 TFT 宏都关：Flash 9.2% (290781)、
+RAM 5.9% (19280)。三种都通过。</p>
 
 <h3>不装 PlatformIO 也能烧</h3>
 <p><code class="inl">bin\sword_s3_firmware_16MB.bin</code> 是已经合并好的单文件（含 bootloader + 分区表 + 应用）。
 用乐鑫 <strong>Flash Download Tool</strong>：芯片选 ESP32-S3，只填一行 <code class="inl">0x0</code> → 这个 bin，Flash 选 16MB。</p>
+<div class="warn"><strong>合并 bin 从 0x0 烧会清掉 NVS 标定区</strong>；只适合空板/工厂首次上电。
+已标定板子升级请只烧 app（0x10000）。</div>
 
 <div class="tip">
 <strong>什么时候需要删 sdkconfig：</strong>
@@ -1222,6 +1311,33 @@ Successfully created ESP32-S3 image.
   <td>—</td>
   <td>① 时序不准：核对四个 NS 值是不是 50 的整数倍<br>
       ② 供电不足：200 颗全白满亮要 12A；亮度上限已压到 <strong>35</strong>（≈1.6A），别再往上调</td>
+</tr>
+</tbody>
+</table>
+
+<h3>TFT 圆屏相关</h3>
+<table>
+<thead><tr><th style="width:26%">现象</th><th style="width:34%">先怎么确认</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>全黑</strong></td>
+  <td>串口有没有 <code class="inl">GC9A01 240x240 ready</code></td>
+  <td>查 3.3V/GND、BLK 是否高、8 针顺序是否接错；没有该日志就看 SPI 初始化和引脚</td>
+</tr>
+<tr>
+  <td><strong>颜色像负片</strong>（黑变白）</td>
+  <td>—</td>
+  <td>改 <code class="inl">TFT_INVERT_COLORS</code>（1 ↔ 0）</td>
+</tr>
+<tr>
+  <td><strong>画面镜像 / 旋转</strong></td>
+  <td>—</td>
+  <td>只改 <code class="inl">TFT_MADCTL</code>；默认 <code class="inl">0x48</code>（BGR + X 镜像）</td>
+</tr>
+<tr>
+  <td><strong>花屏 / 偶发传输超时</strong></td>
+  <td>串口是否报 <code class="inl">pixel transfer timeout</code></td>
+  <td>先把 <code class="inl">TFT_SPI_HZ</code> 从 40 MHz 降到 20 MHz，缩短杜邦线</td>
 </tr>
 </tbody>
 </table>
@@ -1352,6 +1468,7 @@ Successfully created ESP32-S3 image.
 <tr><td>WS2812 数据</td><td class="mono"><strong>48</strong></td><td class="mono">WS2812_GPIO</td><td>成品最小板板载 RGB 灯最常见接法</td></tr>
 <tr><td>MPU6050 SDA</td><td class="mono"><strong>4</strong></td><td class="mono">IMU_I2C_SDA_GPIO</td><td>400kHz，模块一般自带 4.7k 上拉</td></tr>
 <tr><td>MPU6050 SCL</td><td class="mono"><strong>5</strong></td><td class="mono">IMU_I2C_SCL_GPIO</td><td>—</td></tr>
+<tr><td>TFT SCLK / SDA(MOSI) / CS / DC / RES / BLK</td><td class="mono"><strong>12 / 11 / 10 / 9 / 8 / 7</strong></td><td class="mono">TFT_*</td><td>已定稿到 P4 原理图 J401；机械位置待定。屏的 SDA/SCL 不是 I2C</td></tr>
 <tr><td>USB D− / D+</td><td class="mono">19 / 20</td><td>—</td><td>原生 USB，固定不可改</td></tr>
 <tr><td>UART0 日志</td><td class="mono">43 / 44</td><td>—</td><td>烧写和日志都走这里</td></tr>
 </table>
